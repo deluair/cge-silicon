@@ -8,14 +8,17 @@ Primary source:
 
 IMPORTANT DISCLOSURE:
   This is a GTAP-style open-source CGE database calibrated directly to public OECD ICIO 2020
-  flows (with labor/capital VA splits calibrated to published Penn World Table 10.01 / OECD STAN
-  shares and GTAP-style CES/Armington elasticities from Hertel 1997 / GTAP 11 public documentation).
-  It does NOT use or redistribute any proprietary GTAP database.
+  flows. Factor labor/capital VA splits and CES/Armington substitution elasticities are
+  author-set representative parameters informed by Penn World Table 10.01 (covering through 2019),
+  OECD STAN sectoral patterns, and standard GTAP literature (Hertel 1997 / GTAP public docs) —
+  not machine-extracted from a pinned external table. Intermediate taxes less subsidies (TLS)
+  are folded into residual value added VA0, while final-demand product taxes are excluded from
+  basic-price C0. It does NOT use or redistribute any proprietary GTAP database.
 
 Outputs (all LF line endings):
-  - data/oecd_icio_2020_sam_bilateral.csv   (R*R*S = 216 bilateral trade flows X0[r,s,i], USD billions)
-  - data/oecd_icio_2020_sam_intermediate.csv (R*S*S = 216 intermediate uses Z0[s,j,i], USD billions)
-  - data/oecd_icio_2020_sam_factors_fd.csv  (R*S = 36 Labor L0, Capital K0, Final Demand C0, Output Q0)
+  - data/oecd_icio_2020_sam_bilateral.csv   (R*R*S = 216 bilateral trade flows X0[r,s,i], USD trillions)
+  - data/oecd_icio_2020_sam_intermediate.csv (R*S*S = 216 intermediate uses Z0[s,j,i], USD trillions)
+  - data/oecd_icio_2020_sam_factors_fd.csv  (R*S = 36 Labor L0, Capital K0, Final Demand C0, Output Q0, USD trillions)
   - data/oecd_icio_2020_sam.json            (full structured SAM + parameters + 20 counterfactual scenarios)
   - data/cge_oecd_icio_2020.bin             (packed binary payload for ARM64/C/Python solvers)
   - data/manifest.json                      (pinned SHA-256 hashes and primary-source provenance)
@@ -40,6 +43,8 @@ DATA_DIR = ROOT / "data"
 OECD_ICIO_URL = "https://stats.oecd.org/wbos/fileview2.aspx?IDFile=d1ab2315-298c-4e93-9a81-c6f2273139fe"
 CACHE_ZIP = pathlib.Path("/tmp/oecd_icio_2016_2020_SML.zip")
 ICIO_CSV_NAME = "2020_SML.csv"
+EXPECTED_ZIP_SHA256 = "24ce85f04cc3bbd7a60db5f6cbb431efd14534b5ec964ee538f0c1ad08a7d135"
+EXPECTED_CSV_SHA256 = "c08fc43938304a495bf35fa3c49dbe373b936762290162396828588efe284582"
 
 REGIONS = ["USA", "CHN", "EUR", "IND", "EAP", "ROW"]
 REGION_NAMES = {
@@ -81,7 +86,8 @@ SEC_MAP = {
     "O": 5, "P": 5, "Q": 5, "R": 5, "S": 5, "T": 5,
 }
 
-# Published baseline macro labor shares (Penn World Table 10.01 / OECD STAN 2020)
+# Author-set representative macro labor shares informed by Penn World Table 10.01 (through 2019)
+# and OECD STAN patterns (not machine-extracted from a pinned table).
 REG_BASE_LABSH = {
     "USA": 0.597,
     "CHN": 0.515,
@@ -91,7 +97,7 @@ REG_BASE_LABSH = {
     "ROW": 0.495,
 }
 
-# Published sectoral labor-share multipliers relative to economy average (OECD STAN)
+# Author-set representative sectoral labor-share multipliers informed by OECD STAN patterns.
 SEC_LABSH_MULT = {
     "AGR": 0.85,
     "ENE": 0.48,
@@ -101,7 +107,7 @@ SEC_LABSH_MULT = {
     "SRV": 1.06,
 }
 
-# Standard published GTAP-style CES substitution elasticities (Hertel 1997 / GTAP public docs)
+# Author-set representative GTAP-style CES substitution elasticities informed by Hertel (1997) / GTAP docs.
 # Note: sigma_VA != 1 and sigma_A != 1 to avoid degenerate 0/0 in CES exponent 1/(1-sigma).
 SIGMA_VA = [0.25, 0.20, 1.26, 1.20, 1.40, 1.30]
 SIGMA_A = [2.50, 5.00, 3.30, 3.80, 1.90, 1.90]
@@ -133,10 +139,21 @@ def sha256_file(path: pathlib.Path) -> str:
 
 
 def ensure_oecd_zip() -> pathlib.Path:
-    if CACHE_ZIP.exists() and CACHE_ZIP.stat().st_size > 50_000_000:
-        return CACHE_ZIP
+    if CACHE_ZIP.exists():
+        got = sha256_file(CACHE_ZIP)
+        if got == EXPECTED_ZIP_SHA256:
+            return CACHE_ZIP
+        raise ValueError(
+            f"Cached OECD archive SHA-256 mismatch at {CACHE_ZIP}: "
+            f"expected {EXPECTED_ZIP_SHA256}, got {got}"
+        )
     print(f"Downloading official OECD ICIO 2016-2020 SML archive to {CACHE_ZIP}...")
-    subprocess.run(["curl", "-sSL", OECD_ICIO_URL, "-o", str(CACHE_ZIP)], check=True)
+    subprocess.run(["curl", "-sSL", "--fail", OECD_ICIO_URL, "-o", str(CACHE_ZIP)], check=True)
+    got = sha256_file(CACHE_ZIP)
+    if got != EXPECTED_ZIP_SHA256:
+        raise ValueError(
+            f"Downloaded OECD archive SHA-256 mismatch: expected {EXPECTED_ZIP_SHA256}, got {got}"
+        )
     return CACHE_ZIP
 
 
@@ -202,7 +219,7 @@ def pack_binary_payload(
         8..15  : uint64 R (6)
         16..23 : uint64 S (6)
         24..31 : uint64 n_scenarios (20)
-        32..39 : uint64 mode_flags (bit 0: Johansen, bit 1: Euler-4, bit 2: Gragg-2-4-6; 7 = all)
+        32..39 : uint64 mode_flags (bit 0: Johansen, bit 1: Euler-8, bit 2: Gragg-2-4-6, bit 3: Gragg-4-8-12-16; 15 = all)
         40..47 : uint64 euler_steps (default 8)
         48..55 : uint64 gragg3_packed = n1 | (n2 << 16) | (n3 << 32)  (default 2, 4, 6)
         56..63 : uint64 gragg4_packed = m1 | (m2 << 16) | (m3 << 32) | (m4 << 48) (default 4, 8, 12, 16)
@@ -253,6 +270,11 @@ def main() -> None:
     with zipfile.ZipFile(zip_path) as zf:
         raw_csv_bytes = zf.read(ICIO_CSV_NAME)
         raw_csv_sha256 = hashlib.sha256(raw_csv_bytes).hexdigest()
+        if raw_csv_sha256 != EXPECTED_CSV_SHA256:
+            raise ValueError(
+                f"OECD ICIO CSV SHA-256 mismatch for {ICIO_CSV_NAME}: "
+                f"expected {EXPECTED_CSV_SHA256}, got {raw_csv_sha256}"
+            )
         reader = csv.reader(io.StringIO(raw_csv_bytes.decode("utf-8")))
         hdr = next(reader)[1:]
         col_kind = []
@@ -317,7 +339,8 @@ def main() -> None:
     assert float(C0.min()) > 0.0, f"Non-positive C0: {C0.min()}"
     assert float(VA0.min()) > 0.0, f"Non-positive VA0: {VA0.min()}"
 
-    # Split VA0 into Labor (L0) and Capital (K0) using PWT 10.01 / OECD STAN calibrated shares
+    # Split VA0 (which folds intermediate TLS into residual VA; final-demand TLS excluded from
+    # basic-price C0) into Labor (L0) and Capital (K0) using author-set representative shares.
     L0 = np.zeros((R, S), dtype=np.float64)
     K0 = np.zeros((R, S), dtype=np.float64)
     for r_idx, reg in enumerate(REGIONS):
@@ -396,8 +419,17 @@ def main() -> None:
         "elasticities": {
             "sigma_va": dict(zip(SECTORS, SIGMA_VA)),
             "sigma_a": dict(zip(SECTORS, SIGMA_A)),
-            "source": "Standard GTAP-style CES/Armington substitution elasticities (Hertel 1997; GTAP public documentation)",
+            "source": (
+                "Author-set representative GTAP-style CES/Armington elasticities informed by "
+                "Hertel (1997) and GTAP public documentation (not extracted from a pinned table)"
+            ),
         },
+        "accounting_notes": (
+            "Intermediate taxes less subsidies (OECD ICIO TLS row) are folded into residual value added "
+            "VA0 and split into L0/K0 via author-set representative shares informed by Penn World Table "
+            "10.01 (through 2019) and OECD STAN patterns. Final-demand product taxes are excluded from "
+            "basic-price C0, qualifying reported GDP and inferred current-account transfers B0."
+        ),
         "balance_verification": {
             "world_gross_output_usd_tn": round(float(Q0.sum()), 6),
             "world_gdp_va_usd_tn": round(float((L0 + K0).sum()), 6),
@@ -430,8 +462,18 @@ def main() -> None:
             "archive_sha256": raw_zip_sha256,
             "source_member": ICIO_CSV_NAME,
             "source_member_sha256": raw_csv_sha256,
-            "labor_share_calibration": "Penn World Table 10.01 & OECD STAN sectoral labor-share structure",
-            "elasticity_calibration": "Published GTAP-style CES value-added & Armington elasticities (Hertel 1997)",
+            "labor_share_calibration": (
+                "Author-set representative shares informed by Penn World Table 10.01 (through 2019) "
+                "and OECD STAN sectoral patterns (not machine-extracted from a pinned table)"
+            ),
+            "elasticity_calibration": (
+                "Author-set representative GTAP-style CES value-added & Armington elasticities "
+                "informed by Hertel (1997) / GTAP public documentation"
+            ),
+            "product_tax_treatment": (
+                "Intermediate product taxes less subsidies (TLS) folded into residual VA0 (split into L0/K0); "
+                "final-demand product taxes excluded from basic-price C0"
+            ),
         },
         "sam_balance": sam_doc["balance_verification"],
         "files": {

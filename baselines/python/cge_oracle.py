@@ -135,6 +135,7 @@ class CGEModel:
             np.log(self.K0).ravel(),
             np.log(self.X0).ravel(),
         ])
+        self.v0 = np.log(self.T0)
 
     def unpack_core(self, u: np.ndarray) -> tuple[np.ndarray, ...]:
         R, S = self.R, self.S
@@ -147,8 +148,16 @@ class CGEModel:
         Y = np.exp(u[2 * R + 3 * RS : 3 * R + 3 * RS])
         return w, r, pS, pA, Q, Y
 
-    def nonlinear_residuals(self, u: np.ndarray, T1: np.ndarray) -> np.ndarray:
-        """Exact nonlinear equilibrium equations F(u; T1) = 0 (dimension M = 126)."""
+    def nonlinear_residuals(self, u: np.ndarray, T1: np.ndarray, b0_index: str = "w_USA") -> np.ndarray:
+        """Exact nonlinear equilibrium equations F(u; T1) = 0 (dimension M = 126).
+
+        `b0_index` selects the price/wage unit in which exogenous current-account transfers `B0`
+        are held fixed:
+          - "w_USA"       : fixed in USA wage units (w[0] = 1, baseline numeraire)
+          - "w_CHN"       : indexed to CHN wage w[1]
+          - "w_ROW"       : indexed to ROW wage w[-1]
+          - "w_Lweighted" : indexed to global labor-income-weighted wage sum(w*Lbar)/sum(Lbar)
+        """
         w, r, pS, pA, Q, Y = self.unpack_core(u)
 
         # CES Value-Added price and factor demands
@@ -187,9 +196,20 @@ class CGEModel:
         # Block 5: Commodity market clearing
         res_Q = (Q - X.sum(axis=1)) / Q
 
-        # Block 6: Regional income balance
+        # Block 6: Regional income balance (B0 indexed per b0_index)
+        if b0_index == "w_USA":
+            b0_scale = w[0]
+        elif b0_index == "w_CHN":
+            b0_scale = w[1]
+        elif b0_index == "w_ROW":
+            b0_scale = w[-1]
+        elif b0_index == "w_Lweighted":
+            b0_scale = float(np.sum(w * self.Lbar) / np.sum(self.Lbar))
+        else:
+            raise ValueError(f"Unknown b0_index: {b0_index!r}")
+
         tar_rev = np.sum((T1 - 1.0) * pS[:, None, :] * X, axis=(0, 2))
-        res_Y = (Y - (w * self.Lbar + r * self.Kbar + tar_rev + self.B0)) / Y
+        res_Y = (Y - (w * self.Lbar + r * self.Kbar + tar_rev + b0_scale * self.B0)) / Y
 
         return np.concatenate([
             res_L,
@@ -211,14 +231,28 @@ class CGEModel:
         L0_dem = np.sum(self.a_va[0] * Q[0] * self.beta_L[0] * ((pVA[0] / w[0]) ** self.sigma_va))
         return float(abs(L0_dem - self.Lbar[0]) / self.Lbar[0])
 
-    def solve_nonlinear_exact(self, T1: np.ndarray) -> tuple[np.ndarray, float, float]:
+    def solve_nonlinear_exact(self, T1: np.ndarray, b0_index: str = "w_USA") -> tuple[np.ndarray, float, float]:
         """Solve exact nonlinear CGE equilibrium via scipy.optimize.root."""
-        sol = root(self.nonlinear_residuals, self.u0_core.copy(), args=(T1,), method="hybr", tol=1e-14)
+        sol = root(self.nonlinear_residuals, self.u0_core.copy(), args=(T1, b0_index), method="hybr", tol=1e-14)
         if not sol.success:
-            sol = root(self.nonlinear_residuals, sol.x, args=(T1,), method="lm", tol=1e-14)
-        max_res = float(np.max(np.abs(self.nonlinear_residuals(sol.x, T1))))
+            sol = root(self.nonlinear_residuals, sol.x, args=(T1, b0_index), method="lm", tol=1e-14)
+        max_res = float(np.max(np.abs(self.nonlinear_residuals(sol.x, T1, b0_index))))
         walras = self.walras_residual(sol.x, T1)
         return sol.x, max_res, walras
+
+    def numeraire_sensitivity(self, T1: np.ndarray, regions: list[str]) -> dict[str, dict]:
+        """Solve exact nonlinear CGE across four B0 numeraire indexation closures."""
+        out: dict[str, dict] = {}
+        for mode in ("w_USA", "w_CHN", "w_ROW", "w_Lweighted"):
+            u_nl, max_res, walras = self.solve_nonlinear_exact(T1, b0_index=mode)
+            ev_pct, tot_pct = self.compute_welfare_tot(u_nl)
+            out[mode] = {
+                "max_nl_residual": max_res,
+                "walras_residual": walras,
+                "ev_pct": {reg: round(float(ev_pct[i]), 6) for i, reg in enumerate(regions)},
+                "tot_pct": {reg: round(float(tot_pct[i]), 6) for i, reg in enumerate(regions)},
+            }
+        return out
 
     def linearized_rhs_and_derivative(self, u_ext: np.ndarray, v: np.ndarray, dv: np.ndarray) -> np.ndarray:
         """Assemble exact Jacobian A(X, T) * du = B(X, T) * dv, solve via LU, return du_ext.
@@ -414,6 +448,83 @@ class CGEModel:
                     den *= xs[i] - xs[j]
             out += (num / den) * gs[i]
         return out
+
+    @staticmethod
+    def _lagrange_weights(steps: tuple[int, ...]) -> list[float]:
+        xs = [1.0 / (n * n) for n in steps]
+        w: list[float] = []
+        for i in range(len(steps)):
+            num, den = 1.0, 1.0
+            for j in range(len(steps)):
+                if i != j:
+                    num *= -xs[j]
+                    den *= xs[i] - xs[j]
+            w.append(num / den)
+        return w
+
+    def _gragg_single_with_du0(self, dv: np.ndarray, du0: np.ndarray, n_steps: int) -> np.ndarray:
+        """Single Gragg modified midpoint pass reusing cached du0 (exact n_steps LU solves)."""
+        v0 = self.v0
+        h = 1.0 / n_steps
+        u_prev = self.u0_ext.copy()
+        u_curr = u_prev + h * du0
+        for k in range(1, n_steps):
+            v_k = v0 + (k * h) * dv
+            du_k = self.linearized_rhs_and_derivative(u_curr, v_k, dv)
+            u_next = u_prev + (2.0 * h) * du_k
+            u_prev = u_curr
+            u_curr = u_next
+        du_n = self.linearized_rhs_and_derivative(u_curr, v0 + dv, dv)
+        return (0.5 * (u_curr + u_prev + h * du_n))[: self.M]
+
+    def solve_all_four_matched(
+        self,
+        T1: np.ndarray,
+        euler_steps: int,
+        gragg3_steps: tuple[int, int, int],
+        gragg4_steps: tuple[int, int, int, int],
+        w3: list[float] | None = None,
+        w4: list[float] | None = None,
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        """Run all 4 linearized methods with exact workload parity to native binaries (56 LU solves/scen).
+
+        Reuses the initial baseline derivative `du0` across Johansen, Euler, Gragg-3, and Gragg-4,
+        and reuses the shared `g4[0] == g3[1]` modified-midpoint pass (1,120 LU solves / 20 scenarios).
+        """
+        if w3 is None:
+            w3 = self._lagrange_weights(gragg3_steps)
+        if w4 is None:
+            w4 = self._lagrange_weights(gragg4_steps)
+
+        v0 = self.v0
+        dv = np.log(T1) - v0
+        du0 = self.linearized_rhs_and_derivative(self.u0_ext, v0, dv)
+
+        # 1. Johansen
+        u_joh = (self.u0_ext + du0)[: self.M]
+
+        # 2. Euler (reusing du0 for k = 0)
+        he = 1.0 / euler_steps
+        u_eul = self.u0_ext + he * du0
+        for k in range(1, euler_steps):
+            du_k = self.linearized_rhs_and_derivative(u_eul, v0 + (k * he) * dv, dv)
+            u_eul = u_eul + he * du_k
+        u_eul_core = u_eul[: self.M]
+
+        # 3. Gragg-3
+        s0 = self._gragg_single_with_du0(dv, du0, gragg3_steps[0])
+        s1 = self._gragg_single_with_du0(dv, du0, gragg3_steps[1])
+        s2 = self._gragg_single_with_du0(dv, du0, gragg3_steps[2])
+        u_g3 = w3[0] * s0 + w3[1] * s1 + w3[2] * s2
+
+        # 4. Gragg-4 (reuse s1 if g4[0] == g3[1])
+        g4_0 = s1 if gragg4_steps[0] == gragg3_steps[1] else self._gragg_single_with_du0(dv, du0, gragg4_steps[0])
+        g4_1 = self._gragg_single_with_du0(dv, du0, gragg4_steps[1])
+        g4_2 = self._gragg_single_with_du0(dv, du0, gragg4_steps[2])
+        g4_3 = self._gragg_single_with_du0(dv, du0, gragg4_steps[3])
+        u_g4 = w4[0] * g4_0 + w4[1] * g4_1 + w4[2] * g4_2 + w4[3] * g4_3
+
+        return u_joh, u_eul_core, u_g3, u_g4
 
     def compute_welfare_tot(self, u: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """Compute exact Hicksian Equivalent Variation (%EV) and Terms-of-Trade (%ToT) per region."""

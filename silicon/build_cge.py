@@ -11,7 +11,8 @@ Features:
       2. Euler N-step log-level integration
       3. Gragg 3-level (2-4-6) Richardson Extrapolation (O(h^6))
       4. Gragg 4-level (4-8-12-16) Richardson Extrapolation (O(h^8), < 1e-11 vs nonlinear root)
-  - Pure ARM64 < 1 ULP IEEE-754 `exp_d` (Cody-Waite + degree-13 Horner) and `log_d` (degree-19 odd Horner)
+  - Pure ARM64 IEEE-754 `exp_d` & `exp_vec_2d` (Cody-Waite + degree-13 Horner, <= 1.0 ULP vs NumPy)
+    and `log_d` (range-reduced degree-19 odd Horner with subnormal handling, <= 2.0 ULP vs NumPy)
   - 4-row x 4-column register-blocked 128-bit NEON `.2d` LU factorization with partial pivoting
   - Hardware `CNTVCT_EL0` / `CNTFRQ_EL0` compute-only cycle timer (allocations outside timer)
   - Full input validation (magic, dimensions, overflow-checked file size, finite & positive checks,
@@ -110,10 +111,11 @@ CTX_HEADER_SIZE = 576  # 32-byte aligned
 
 
 def emit_exp_d_subroutine(asm: Arm64Asm) -> None:
-    """Emit pure ARM64 FP64 exp(d0) -> d0 (< 1 ULP accuracy across full normal range).
+    """Emit pure ARM64 FP64 exp(d0) -> d0 (<= 1.0 ULP vs NumPy across normal & near-overflow range).
 
     Uses Cody-Waite two-part ln(2) range reduction + degree-13 Horner Taylor polynomial
-    on [-ln(2)/2, +ln(2)/2]. Zero libm calls.
+    on [-ln(2)/2, +ln(2)/2], plus split 2^k scaling for both subnormal (k < -1022) and
+    near-overflow (k >= 1024, e.g. x in [709.436, 709.7827]). Zero libm calls.
     Preserves x19-x28, d8-d15; clobbers x9-x12, d0-d5.
     """
     asm.add_f64_const("_exp_inv_ln2", 1.44269504088896340736)
@@ -121,7 +123,8 @@ def emit_exp_d_subroutine(asm: Arm64Asm) -> None:
     # Verified with 50-digit Decimal: (LN2_HI + LN2_LO) - ln(2) = -1.16e-26
     asm.add_u64_const("_exp_ln2_hi", 0x3FE62E42FEE00000)
     asm.add_u64_const("_exp_ln2_lo", 0x3DEA39EF35793C76)
-    asm.add_f64_const("_exp_ovf", 709.782712893384)
+    # Largest IEEE-754 double whose exp(x) is finite (0x40862E42FEFA39EF ≈ 709.78271289338397)
+    asm.add_u64_const("_exp_ovf", 0x40862E42FEFA39EF)
     asm.add_f64_const("_exp_udf", -745.1332191019412)
     asm.add_u64_const("_exp_pinf", 0x7FF0000000000000)
     asm.add_f64_const("_exp_zero", 0.0)
@@ -178,15 +181,31 @@ def emit_exp_d_subroutine(asm: Arm64Asm) -> None:
     asm.fmadd_d(0, 0, 1, 2)  # p = 1 + r*(...)
     asm.fmadd_d(0, 0, 1, 2)  # exp(r) = 1 + r*p
 
-    # Scale by 2^k (handle subnormal k < -1022 via split scaling)
+    # Scale by 2^k (handle subnormal k < -1022 and near-overflow k >= 1024 via split scaling)
     asm.mov_imm64(10, -1022)
     asm.cmp(9, 10)
     asm.b_cond("lt", "_exp_subnorm")
-    # Normal range: scale = bitcast((k + 1023) << 52)
+    asm.movz(10, 1024)
+    asm.cmp(9, 10)
+    asm.b_cond("ge", "_exp_hi_scale")
+    # Normal range (-1022 <= k <= 1023): scale = bitcast((k + 1023) << 52)
     asm.add_imm(10, 9, 1023)
     asm.lsl_imm(10, 10, 52)
     asm.fmov_d_x(3, 10)
     asm.fmul_d(0, 0, 3)
+    asm.ret()
+
+    asm.label("_exp_hi_scale")
+    # Near-overflow range (k == 1024, exp(r) < 1): split 2^k = 2^(k - 512) * 2^512
+    asm.sub_imm(10, 9, 512)
+    asm.add_imm(10, 10, 1023)
+    asm.lsl_imm(10, 10, 52)
+    asm.fmov_d_x(3, 10)
+    asm.fmul_d(0, 0, 3)
+    asm.movz(11, 1535)  # 1023 + 512 = 1535 -> 2^512
+    asm.lsl_imm(11, 11, 52)
+    asm.fmov_d_x(4, 11)
+    asm.fmul_d(0, 0, 4)
     asm.ret()
 
     asm.label("_exp_subnorm")
@@ -206,7 +225,7 @@ def emit_exp_d_subroutine(asm: Arm64Asm) -> None:
 
 
 def emit_exp_vec_2d_subroutine(asm: Arm64Asm) -> None:
-    """2-wide 128-bit NEON `.2d` vectorized exp(src[0..n-1]) -> dst[0..n-1] (< 1 ULP).
+    """4-wide interleaved 128-bit NEON `.2d` vectorized exp(src[0..n-1]) -> dst[0..n-1] (<= 1.0 ULP vs NumPy).
 
     Keeps all Cody-Waite & degree-13 Horner constants register-resident in v16..v31 across the loop.
     Falls back to scalar `_exp_d` for any lane with |x| >= 700 or NaN/Inf, and for odd tail.
@@ -384,9 +403,10 @@ def emit_exp_vec_2d_subroutine(asm: Arm64Asm) -> None:
 
 
 def emit_log_d_subroutine(asm: Arm64Asm) -> None:
-    """Emit pure ARM64 FP64 ln(d0) -> d0 (< 1 ULP accuracy for positive finite d0).
+    """Emit pure ARM64 FP64 ln(d0) -> d0 (<= 2.0 ULP vs NumPy for all positive finite d0, incl. subnormals).
 
-    Range-reduces m into [sqrt(0.5), sqrt(2)], computes s = (m - 1)/(m + 1) (|s| <= 0.17157),
+    Normalizes positive subnormals by multiplying by exact 2^54 (subtracting 54 from exponent),
+    range-reduces m into [sqrt(0.5), sqrt(2)], computes s = (m - 1)/(m + 1) (|s| <= 0.17157),
     evaluates degree-19 odd Horner series 2*s*(1 + s^2/3 + ... + s^18/19) + e*LN2.
     Preserves x19-x28, d8-d15; clobbers x9-x13, d0-d5.
     """
@@ -394,6 +414,7 @@ def emit_log_d_subroutine(asm: Arm64Asm) -> None:
     asm.add_f64_const("_log_half", 0.5)
     asm.add_f64_const("_log_one", 1.0)
     asm.add_f64_const("_log_two", 2.0)
+    asm.add_f64_const("_log_two54", float(1 << 54))
     for k in range(19, 1, -2):
         asm.add_f64_const(f"_log_c{k}", 1.0 / k)
 
@@ -413,8 +434,22 @@ def emit_log_d_subroutine(asm: Arm64Asm) -> None:
     emit_exit(asm, 3)
 
     asm.label("_log_finite")
+    # Handle positive subnormals (exp_bits == 0) by exact 2^54 scaling
+    asm.cbnz(10, "_log_normal")
+    asm.ldr_d_lit(1, "_log_two54")
+    asm.fmul_d(0, 0, 1)
+    asm.fmov_x_d(9, 0)
+    asm.lsr_imm(10, 9, 52)
+    asm.and_reg(10, 10, 11)
+    # Unbiased exponent e = exp_bits - 1023 - 54 = exp_bits - 1077
+    asm.sub_imm(10, 10, 1077)
+    asm.b("_log_extract_m")
+
+    asm.label("_log_normal")
     # Unbiased exponent e = exp_bits - 1023 in x10
     asm.sub_imm(10, 10, 1023)
+
+    asm.label("_log_extract_m")
     # Extract mantissa m in [1.0, 2.0): clear top 12 bits, OR with 0x3FF0000000000000
     asm.mov_imm64(11, 0x000FFFFFFFFFFFFF)
     asm.and_reg(12, 9, 11)
@@ -553,9 +588,12 @@ def emit_lu_solve_subroutine(asm: Arm64Asm) -> None:
     asm.cmp(1, 23)
     asm.b_cond("hs", "_lu_piv_done")
     asm.ldr_d(1, 2, 0)
-    # Explicit NaN guard on A[i, k]
-    asm.fcmp_d(1, 1)
-    asm.b_cond("vc", "_lu_piv_not_nan")
+    # Explicit finite guard on A[i, k] (rejects BOTH NaN and ±Inf, matching C isfinite())
+    asm.fmov_x_d(9, 1)
+    asm.mov_imm64(10, 0x7FF0000000000000)
+    asm.and_reg(9, 9, 10)
+    asm.cmp(9, 10)
+    asm.b_cond("ne", "_lu_piv_not_nan")
     emit_exit(asm, 7)
 
     asm.label("_lu_piv_not_nan")
@@ -823,9 +861,12 @@ def emit_lu_solve_subroutine(asm: Arm64Asm) -> None:
     asm.fsub_d(1, 1, 0)             # b[i] - sum
     asm.ldr_d_reg_lsl3(2, 27, 26)   # A[i, i]
     asm.fdiv_d(1, 1, 2)
-    # Verify finite solution
-    asm.fcmp_d(1, 1)
-    asm.b_cond("vc", "_lu_bs_fin")
+    # Verify finite solution (rejects BOTH NaN and ±Inf via exponent mask 0x7FF, matching C isfinite())
+    asm.fmov_x_d(9, 1)
+    asm.mov_imm64(10, 0x7FF0000000000000)
+    asm.and_reg(9, 9, 10)
+    asm.cmp(9, 10)
+    asm.b_cond("ne", "_lu_bs_fin")
     emit_exit(asm, 7)
 
     asm.label("_lu_bs_fin")
@@ -1918,17 +1959,25 @@ def emit_gragg_single_subroutine(asm: Arm64Asm) -> None:
 
 
 def emit_parse_u64_subroutine(asm: Arm64Asm) -> None:
-    """Parse ASCII decimal uint64 from NUL-terminated string x0 -> x0. Exits 1 on invalid."""
+    """Parse ASCII decimal uint64 from NUL-terminated string x0 -> x0 with overflow check. Exits 1 on invalid."""
     asm.label("_parse_u64")
     asm.movz(1, 0)                  # acc = 0
     asm.movz(2, 0)                  # count = 0
     asm.movz(4, 10)
+    asm.mov_imm64(5, 0x1999999999999999)  # UINT64_MAX // 10 = 1844674407370955161
     asm.label("_pu_loop")
     asm.ldrb(3, 0, 0)
     asm.cbz(3, "_pu_done")
     asm.sub_imm(3, 3, 48)
     asm.cmp_imm(3, 9)
     asm.b_cond("hi", "_pu_err")
+    # Overflow check before acc = acc * 10 + digit (UINT64_MAX = 18446744073709551615)
+    asm.cmp(1, 5)
+    asm.b_cond("hi", "_pu_err")
+    asm.b_cond("lo", "_pu_mul_ok")
+    asm.cmp_imm(3, 5)
+    asm.b_cond("hi", "_pu_err")
+    asm.label("_pu_mul_ok")
     asm.madd(1, 1, 4, 3)
     asm.add_imm(0, 0, 1)
     asm.add_imm(2, 2, 1)
@@ -2407,23 +2456,16 @@ def build_cge_binary(out_path: pathlib.Path) -> dict:
     asm.movz(25, 0)
     asm.label("_cal_log_t0")
     asm.cmp(25, 28)
-    asm.b_cond("hs", "_start_timer")
+    asm.b_cond("hs", "_prep_weights")
     asm.ldr_d_reg_lsl3(0, 27, 25)
     asm.bl("_log_d")
     asm.str_d_reg_lsl3(0, 24, 25)
     asm.add_imm(25, 25, 1)
     asm.b("_cal_log_t0")
 
-    # =================== TIMED COMPUTE-ONLY KERNEL ===================
-    asm.label("_start_timer")
-    asm.mrs_cntfrq_el0(0)
-    asm.str(0, 19, CTX_FREQ)
-    asm.isb()
-    asm.mrs_cntvct_el0(0)
-    asm.str(0, 19, CTX_TICKS)       # save start_tick temporarily
-
-    # Compute Richardson extrapolation weights ONCE on stack (for Gragg-3 and Gragg-4)
+    # Compute Richardson extrapolation weights ONCE on stack OUTSIDE timer (matching C baselines!)
     # 7 float64 weights: [SP+0..23] = w3_0..2, [SP+32..63] = w4_0..3
+    asm.label("_prep_weights")
     asm.sub_imm(SP, SP, 64)
 
     # Helper to compute x_k = 1 / (n_k * n_k)
@@ -2477,6 +2519,14 @@ def build_cge_binary(out_path: pathlib.Path) -> dict:
         asm.fmul_d(5, 5, 6)
         asm.fdiv_d(4, 4, 5)
         asm.str_d(4, SP, 32 + idx * 8)
+
+    # =================== TIMED COMPUTE-ONLY KERNEL ===================
+    asm.label("_start_timer")
+    asm.mrs_cntfrq_el0(0)
+    asm.str(0, 19, CTX_FREQ)
+    asm.isb()
+    asm.mrs_cntvct_el0(0)
+    asm.str(0, 19, CTX_TICKS)       # save start_tick temporarily
 
     # Outer repetitions loop: rep = 0 .. reps-1
     asm.movz(20, 0)                 # x20 = rep

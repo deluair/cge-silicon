@@ -53,8 +53,8 @@ def main() -> None:
         "font.family": "DejaVu Sans",
     })
 
-    fig = plt.figure(figsize=(15.5, 8.6), dpi=180)
-    gs = gridspec.GridSpec(2, 2, width_ratios=[1.15, 1.0], height_ratios=[1.0, 1.0], hspace=0.38, wspace=0.28)
+    fig = plt.figure(figsize=(16.2, 8.8), dpi=180)
+    gs = gridspec.GridSpec(2, 2, width_ratios=[1.12, 1.0], height_ratios=[1.0, 1.0], hspace=0.40, wspace=0.46)
 
     # ---- Panel A (Top-Left): Linearization Error Decay (EU CBAM +5% to +50%) ----
     ax1 = fig.add_subplot(gs[0, 0])
@@ -98,7 +98,13 @@ def main() -> None:
                 fontsize=6.8,
                 color=TEXT,
             )
-    ax2.set_title("B. Regional Hicksian Welfare (%EV) & Terms of Trade (+25% Shocks)", fontsize=11.5, fontweight="bold", pad=10, loc="left")
+    ax2.set_title(
+        "B. Regional Welfare (%EV) & ToT at +25% Shocks (B₀ fixed in w_USA)",
+        fontsize=11.0,
+        fontweight="bold",
+        pad=10,
+        loc="left",
+    )
     ax2.set_xticks(x)
     ax2.set_xticklabels(regs, fontsize=9.5, fontweight="bold", color=TEXT)
     ax2.set_ylabel("Hicksian Equivalent Variation (%EV)", fontsize=9.5)
@@ -110,42 +116,42 @@ def main() -> None:
     ax3 = fig.add_subplot(gs[:, 1])
     t = res["timings_ms_per_20scen_sweep"]
     labels = [
-        f"ARM64 NEON (raw)\n{res['binary']['total_bytes']:,} B, 0 libc/libm",
-        "NEON-C (-O3)\n<arm_neon.h> + libm",
-        "Scalar-C (-O3)\n-mcpu=native + libm",
-        "Python SciPy\nscipy.optimize.root (20 NL)",
-        "Python NumPy\nGEMPACK 4-method (matched)",
+        f"ARM64 NEON (raw)\n{res['binary']['total_bytes']:,} B, 1,120 LU",
+        "NEON-C (-O3)\n<arm_neon.h>, 1,120 LU",
+        "Scalar-C (-O3)\n-mcpu=native, 1,120 LU",
+        "Python NumPy\n4-method, 1,120 LU",
+        "Python SciPy*\n1 NL root / scen*",
     ]
     ms_vals = [
         t["arm64_neon"]["median_ms"],
         t["neon_c"]["median_ms"],
         t["scalar_c"]["median_ms"],
-        t["python_scipy_nonlinear"]["median_ms"],
         t["python_numpy_gempack"]["median_ms"],
+        t["python_scipy_nonlinear"]["median_ms"],
     ]
     scen_s = [
         t["arm64_neon"]["scenarios_per_sec"],
         t["neon_c"]["scenarios_per_sec"],
         t["scalar_c"]["scenarios_per_sec"],
-        t["python_scipy_nonlinear"]["scenarios_per_sec"],
         t["python_numpy_gempack"]["scenarios_per_sec"],
+        t["python_scipy_nonlinear"]["scenarios_per_sec"],
     ]
-    colors = [C_ARM, C_SIMD, C_SCALAR, C_NL, C_PY]
+    colors = [C_ARM, C_SIMD, C_SCALAR, C_PY, C_NL]
     y = np.arange(len(labels))
-    bars = ax3.barh(y, scen_s, height=0.56, color=colors, edgecolor="#0D1117", lw=1.0)
+    bars = ax3.barh(y, scen_s, height=0.55, color=colors, edgecolor="#0D1117", lw=1.0)
     ax3.set_xscale("log")
     ax3.invert_yaxis()
     ax3.set_yticks(y)
-    ax3.set_yticklabels(labels, fontsize=9.3, fontweight="bold", color=TEXT)
-    ax3.set_xlabel("Throughput (Full 4-Method CGE Scenarios / sec, log scale)", fontsize=9.5)
+    ax3.set_yticklabels(labels, fontsize=8.8, fontweight="bold", color=TEXT)
+    ax3.set_xlabel("Throughput (Scenarios / sec, log scale)", fontsize=9.5)
     ax3.set_title(
-        f"C. 20-Scenario CGE Sweep Throughput ({res['hardware']['cpu']})",
-        fontsize=11.5,
+        f"C. 20-Scenario CGE Throughput ({res['hardware']['cpu']})",
+        fontsize=11.2,
         fontweight="bold",
         pad=10,
         loc="left",
     )
-    ax3.set_xlim(0.25, max(scen_s) * 42.0)
+    ax3.set_xlim(0.25, max(scen_s) * 48.0)
     ax3.grid(True, axis="x", which="major", alpha=0.5)
 
     base_ms = ms_vals[0]
@@ -165,14 +171,27 @@ def main() -> None:
             f"{sps:,.1f} scen/s\n({ms:,.1f} ms, {tag})",
             va="center",
             ha="left",
-            fontsize=8.3,
+            fontsize=8.2,
             color=TEXT,
             fontweight="bold",
         )
+    ax3.text(
+        0.0,
+        -0.085,
+        "*Native & NumPy run 4 linearized methods (1,120 LU/sweep); SciPy runs 20 single NL roots.",
+        transform=ax3.transAxes,
+        fontsize=7.6,
+        color=MUTED,
+        ha="left",
+    )
 
     # Summary footer banner
     p = res["parity"]
     u = res["transcendental_ulp"]
+    hw = res["hardware"]
+    f_arm = hw.get("cntfrq_hz_arm64", hw["cntfrq_hz"])
+    f_c = hw.get("cntfrq_hz_neon_c", f_arm)
+    freq_str = f"{f_arm // 1_000_000} MHz" if f_arm == f_c else f"{f_arm // 1_000_000} MHz raw / {f_c // 1_000_000} MHz C"
     fig.suptitle(
         "cge-silicon: GTAP-Style Multi-Region CGE (OECD ICIO 2020, 6×6) in Raw ARM64 NEON",
         fontsize=14.0,
@@ -182,20 +201,20 @@ def main() -> None:
     )
     fig.text(
         0.5,
-        0.014,
+        0.012,
         (
             f"Parity Class {p['parity_class']} | Max |ARM64 - Py| = {p['max_abs_arm64_vs_python_linearized']:.2e} | "
             f"Max |Gragg4 - SciPy NL| = {p['max_abs_gragg4_vs_scipy_nl']:.2e} | "
             f"Walras Res = {p['max_walras_residual_arm64']:.2e} | "
             f"exp_2d = {u['exp_vec_2d_max_ulp']:.2f} ULP, log_d = {u['log_d_max_ulp']:.2f} ULP | "
-            f"CNTVCT_EL0 @ {res['hardware']['cntfrq_hz']//1_000_000} MHz ({res['workload']['interleaved_rounds']}×{res['workload']['reps_per_trial']} interleaved reps)"
+            f"CNTVCT_EL0 ({freq_str}, {res['workload']['interleaved_rounds']}×{res['workload']['reps_per_trial']} interleaved)"
         ),
         ha="center",
-        fontsize=8.6,
+        fontsize=8.3,
         color=MUTED,
     )
 
-    fig.subplots_adjust(left=0.065, right=0.975, top=0.90, bottom=0.095)
+    fig.subplots_adjust(left=0.06, right=0.975, top=0.90, bottom=0.115)
     OUT_PNG.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(OUT_PNG, dpi=180)
     print(f"Saved {OUT_PNG} ({OUT_PNG.stat().st_size:,} bytes)")

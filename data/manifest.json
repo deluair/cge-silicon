@@ -9,8 +9,9 @@
     "archive_sha256": "24ce85f04cc3bbd7a60db5f6cbb431efd14534b5ec964ee538f0c1ad08a7d135",
     "source_member": "2020_SML.csv",
     "source_member_sha256": "c08fc43938304a495bf35fa3c49dbe373b936762290162396828588efe284582",
-    "labor_share_calibration": "Penn World Table 10.01 & OECD STAN sectoral labor-share structure",
-    "elasticity_calibration": "Published GTAP-style CES value-added & Armington elasticities (Hertel 1997)"
+    "labor_share_calibration": "Author-set representative shares informed by Penn World Table 10.01 (through 2019) and OECD STAN sectoral patterns (not machine-extracted from a pinned table)",
+    "elasticity_calibration": "Author-set representative GTAP-style CES value-added & Armington elasticities informed by Hertel (1997) / GTAP public documentation",
+    "product_tax_treatment": "Intermediate product taxes less subsidies (TLS) folded into residual VA0 (split into L0/K0); final-demand product taxes excluded from basic-price C0"
   },
   "sam_balance": {
     "world_gross_output_usd_tn": 166.488552,
@@ -53,8 +54,8 @@
       "sha256": "3b5733e2811e5735516a87c51a308263439dcaac72c8cf81d107a486ce683153"
     },
     "data/oecd_icio_2020_sam.json": {
-      "bytes": 4737,
-      "sha256": "513d101b9fcd0225fe8147a361884b2b42d13119723eb59d5797d5917938eefa"
+      "bytes": 5172,
+      "sha256": "a627a8d4e58ad90157da25aaed167657ddf399f884704c1dad6c5ec45cc45004"
     },
     "data/cge_oecd_icio_2020.bin": {
       "bytes": 40768,

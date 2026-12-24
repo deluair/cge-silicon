@@ -1,17 +1,22 @@
 /*
- * Scalar C Baseline (-O3 -mcpu=native) for GTAP-Style Multi-Region Multi-Sector CGE.
+ * Portable Scalar C Baseline (-O3 -mcpu=native) for GTAP-Style Multi-Region Multi-Sector CGE.
  *
  * Identical input/output binary format, identical GEMPACK-style Johansen / Euler /
  * Gragg-3 / Gragg-4 Richardson Extrapolation algorithm, and identical hardware
- * CNTVCT_EL0 compute-only timer boundary (all allocations & SAM calibration outside timer).
+ * CNTVCT_EL0 compute-only timer boundary on AArch64 (with POSIX clock_gettime fallback
+ * on x86_64 / non-AArch64 hosts; all allocations, SAM calibration, and Richardson weights
+ * occur outside the timer). Uses scalar libm exp()/log().
  */
 
+#include <ctype.h>
+#include <errno.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+#if defined(__aarch64__)
 static inline uint64_t read_cntvct(void) {
     uint64_t v;
     __asm__ volatile("isb\n\tmrs %0, cntvct_el0" : "=r"(v));
@@ -23,13 +28,35 @@ static inline uint64_t read_cntfrq(void) {
     __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(v));
     return v;
 }
+#else
+#include <time.h>
+static inline uint64_t read_cntvct(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t)ts.tv_sec * 1000000000ULL + (uint64_t)ts.tv_nsec;
+}
+
+static inline uint64_t read_cntfrq(void) {
+    return 1000000000ULL;
+}
+#endif
+
+static int parse_reps_strict(const char *s, uint64_t *out) {
+    if (!s || !isdigit((unsigned char)s[0])) return 0;
+    errno = 0;
+    char *end = NULL;
+    unsigned long long val = strtoull(s, &end, 10);
+    if (errno == ERANGE || !end || *end != '\0' || val == 0) return 0;
+    *out = (uint64_t)val;
+    return 1;
+}
 
 typedef struct {
     uint64_t R, S, RS, RRS, RSS, M, STRIDE, N_ext, n_scen, euler_steps;
     uint64_t g3[3], g4[4];
     const double *L0, *K0, *Z0, *C0, *X0, *T0, *sva, *sa, *T1_all;
     double *Q0, *Lbar, *Kbar, *Y0, *az, *alpha, *u0_ext, *v0;
-    double *A, *b, *mult, *levels, *Tcur, *vcur, *dv, *du0, *du;
+    double *A, *b, *levels, *Tcur, *vcur, *dv, *du0, *du;
     double *u_prev, *u_curr, *u_next, *g_acc;
     double *sL, *sK, *wL, *rK, *phiZ, *phiC, *mu, *psi, *Vland, *Rtar;
 } CgeCtx;
@@ -47,14 +74,13 @@ static int lu_solve_scalar(CgeCtx *c) {
     const uint64_t STR = c->STRIDE;
     double *A = c->A;
     double *b = c->b;
-    double *mult = c->mult;
 
     for (uint64_t k = 0; k < M; k++) {
         uint64_t best = k;
         double best_abs = -1.0;
         for (uint64_t i = k; i < M; i++) {
             double v = A[i * STR + k];
-            if (isnan(v)) return 0;
+            if (!isfinite(v)) return 0;
             double av = fabs(v);
             if (av > best_abs) {
                 best_abs = av;
@@ -84,7 +110,6 @@ static int lu_solve_scalar(CgeCtx *c) {
             double v = ri[k];
             if (v == 0.0) continue;
             double m = v * inv_piv;
-            mult[i] = m;
             ri[k] = 0.0;
             b[i] -= m * bk;
             for (uint64_t j = k + 1; j < M; j++) {
@@ -417,8 +442,10 @@ static void lagrange_weights(const uint64_t *steps, int k, double *w) {
 
 int main(int argc, char **argv) {
     if (argc < 3) return 1;
-    uint64_t reps = (argc >= 4) ? strtoull(argv[3], NULL, 10) : 1;
-    if (reps == 0) return 1;
+    uint64_t reps = 1;
+    if (argc >= 4) {
+        if (!parse_reps_strict(argv[3], &reps)) return 1;
+    }
 
     FILE *fp = fopen(argv[1], "rb");
     if (!fp) return 2;
@@ -505,7 +532,6 @@ int main(int argc, char **argv) {
 
     c.A = aligned_alloc(64, ((c.M * c.STRIDE * sizeof(double) + 63) & ~63ULL));
     c.b = aligned_alloc(64, ((c.STRIDE * sizeof(double) + 63) & ~63ULL));
-    c.mult = aligned_alloc(64, ((c.STRIDE * sizeof(double) + 63) & ~63ULL));
     c.levels = malloc(c.N_ext * sizeof(double));
     c.Tcur = malloc(c.RRS * sizeof(double));
     c.vcur = malloc(c.RRS * sizeof(double));
@@ -530,7 +556,12 @@ int main(int argc, char **argv) {
 
     uint64_t out_bytes = 64 + 4 * c.n_scen * c.M * sizeof(double);
     uint8_t *out_buf = malloc(out_bytes);
-    if (!out_buf || !c.A || !c.b) return 6;
+    if (!c.Q0 || !c.Lbar || !c.Kbar || !c.Y0 || !c.az || !c.alpha || !c.u0_ext || !c.v0 ||
+        !c.A || !c.b || !c.levels || !c.Tcur || !c.vcur || !c.dv || !c.du0 || !c.du ||
+        !c.u_prev || !c.u_curr || !c.u_next || !c.g_acc || !c.sL || !c.sK || !c.wL || !c.rK ||
+        !c.phiZ || !c.phiC || !c.mu || !c.psi || !c.Vland || !c.Rtar || !out_buf) {
+        return 6;
+    }
     double *out_data = (double *)(out_buf + 64);
 
     // Calibrate static SAM parameters OUTSIDE timer

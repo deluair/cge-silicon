@@ -6,6 +6,10 @@ import pathlib
 import re
 import subprocess
 
+import pytest
+
+from silicon.arm64 import SP, XZR, Arm64Asm
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 BIN = ROOT / "dist" / "cge_arm64"
 
@@ -29,7 +33,22 @@ def test_valid_adhoc_codesign() -> None:
     assert "valid on disk" in combined and "satisfies its Designated Requirement" in combined
 
 
-def test_disassembly_neon_opcodes_and_reg31_hygiene() -> None:
+def test_assembler_enforces_sp_xzr_separation() -> None:
+    """Verify Arm64Asm rejects accidental SP/XZR misuse at assembly time."""
+    asm = Arm64Asm()
+    with pytest.raises(ValueError):
+        asm.add(0, 1, SP)
+    with pytest.raises(ValueError):
+        asm.sub(0, 1, SP)
+    with pytest.raises(ValueError):
+        asm.mov(0, XZR)
+    with pytest.raises(ValueError):
+        asm.orr_reg(0, 1, SP)
+    with pytest.raises(ValueError):
+        asm.add_imm(XZR, 0, 16)
+
+
+def test_disassembly_neon_opcodes_and_full_reg31_hygiene() -> None:
     dis = subprocess.check_output(["otool", "-tvj", str(BIN)], text=True)
     lines = dis.splitlines()
 
@@ -42,25 +61,36 @@ def test_disassembly_neon_opcodes_and_reg31_hygiene() -> None:
     dup_ldp = [ln for ln in lines if re.search(r"\bldp\b\s+(\w+),\s*\1,", ln)]
     assert dup_ldp == [], "Duplicate destination register in LDP:\n" + "\n".join(dup_ldp[:10])
 
-    # Critical reg-31 guard: forbid `mov x?, xzr`, `sub x?, x?, sp`, or non-imm ALU with sp
+    # Full reg-31 audit: EVERY line referencing sp, xzr, or wzr must match an explicit safe pattern.
+    safe_sp_re = re.compile(
+        r"\t(stp|ldp|str|ldr)\s+.+\[sp(?:,\s*#-?0x[0-9a-f]+)?\]"
+        r"|\t(add|sub)\s+(sp|x\d+),\s*sp,\s*#0x[0-9a-f]+"
+        r"|\tmov\s+(x29|fp|sp),\s*(sp|x29|fp)\b"
+    )
+    safe_zr_re = re.compile(r"\t(cmp|cmn|neg|str|stp)\b")
+
     reg31_hazards = []
     for ln in lines:
-        if re.search(r"\bmov\s+x\d+,\s*xzr\b", ln):
-            reg31_hazards.append(ln)
-        if re.search(r"\b(sub|subs|add|adds|orr|and|eor)\s+[^,]+,\s*[^,]+,\s*sp\b", ln):
-            reg31_hazards.append(ln)
         if re.search(r"\b(fmaxnm|fminnm)\b", ln):
             reg31_hazards.append(ln)
-    assert reg31_hazards == [], "Reg-31 / fmaxnm hazards found:\n" + "\n".join(reg31_hazards[:10])
+            continue
+        if re.search(r"\bsp\b", ln) and not safe_sp_re.search(ln):
+            reg31_hazards.append(f"unexpected SP use: {ln}")
+        if re.search(r"\b[xw]zr\b", ln) and not safe_zr_re.search(ln):
+            reg31_hazards.append(f"unexpected ZR use: {ln}")
+    assert reg31_hazards == [], "Reg-31 / fmaxnm hazards found:\n" + "\n".join(reg31_hazards[:15])
 
 
 def test_no_github_workflows_and_zero_personal_leaks() -> None:
     wf_dir = ROOT / ".github" / "workflows"
     assert not wf_dir.exists() or list(wf_dir.iterdir()) == [], "Billable .github/workflows must not exist"
 
-    leak_re = re.compile(r"/Users/[A-Za-z0-9_.-]+|/Volumes/[A-Za-z0-9_.-]+|@gmail\.com")
-    exts = {".py", ".c", ".h", ".md", ".toml", ".json", ".sh"}
-    skip_dirs = {".git", "build", "dist", "assets", "__pycache__", ".pytest_cache"}
+    leak_re = re.compile(
+        r"/Users/[A-Za-z0-9_.-]+|/Volumes/[A-Za-z0-9_.-]+|@(?:gmail|yahoo|outlook|hotmail)\.com",
+        re.IGNORECASE,
+    )
+    exts = {".py", ".c", ".h", ".md", ".toml", ".json", ".sh", ".csv", ".txt", ".yaml", ".yml"}
+    skip_dirs = {".git", ".venv", "build", "dist", "assets", "__pycache__", ".pytest_cache"}
 
     leaks = []
     for p in ROOT.rglob("*"):

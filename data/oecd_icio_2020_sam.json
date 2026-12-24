@@ -56,8 +56,9 @@
       "TRN": 1.9,
       "SRV": 1.9
     },
-    "source": "Standard GTAP-style CES/Armington substitution elasticities (Hertel 1997; GTAP public documentation)"
+    "source": "Author-set representative GTAP-style CES/Armington elasticities informed by Hertel (1997) and GTAP public documentation (not extracted from a pinned table)"
   },
+  "accounting_notes": "Intermediate taxes less subsidies (OECD ICIO TLS row) are folded into residual value added VA0 and split into L0/K0 via author-set representative shares informed by Penn World Table 10.01 (through 2019) and OECD STAN patterns. Final-demand product taxes are excluded from basic-price C0, qualifying reported GDP and inferred current-account transfers B0.",
   "balance_verification": {
     "world_gross_output_usd_tn": 166.488552,
     "world_gdp_va_usd_tn": 82.049604,

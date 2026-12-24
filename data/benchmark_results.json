@@ -1,16 +1,25 @@
 {
   "hardware": {
-    "cpu": "Apple M4",
+    "cpu": "Apple M5",
     "arch": "arm64",
-    "os": "Darwin 27.3.1",
+    "os": "Darwin 27.3.0",
+    "macos_version": "27.3.1",
     "clang": "Apple clang version 21.0.0 (clang-2100.5.3.3)",
     "cntfrq_hz": 24000000,
-    "cntvct_resolution_ns": 41.667
+    "cntvct_resolution_ns": 41.667,
+    "cntfrq_hz_arm64": 24000000,
+    "cntvct_resolution_ns_arm64": 41.667,
+    "cntfrq_hz_neon_c": 1000000000,
+    "cntvct_resolution_ns_neon_c": 1.0,
+    "cntfrq_hz_scalar_c": 1000000000,
+    "cntvct_resolution_ns_scalar_c": 1.0,
+    "cntfrq_note": "Both raw ARM64 and C execute identical mrs CNTFRQ_EL0/CNTVCT_EL0 instructions; XNU exposes 24 MHz to SDK 14.0 Mach-O binaries (dist/cge_arm64) and 1 GHz to current-SDK Clang binaries on Apple M5; each engine normalizes ticks by its own CNTFRQ_EL0."
   },
   "binary": {
     "path": "dist/cge_arm64",
     "total_bytes": 16630,
-    "instruction_count": 2552,
+    "total_kib": 16.24,
+    "instruction_count": 2588,
     "neon_2d_opcode_count": 131
   },
   "workload": {
@@ -26,102 +35,534 @@
       "Gragg (4-8-12-16)"
     ],
     "lu_solves_per_sweep": 1120,
+    "numpy_lu_solves_per_sweep": 1120,
+    "scipy_nl_roots_per_sweep": 20,
     "interleaved_rounds": 10,
-    "reps_per_trial": 3
+    "reps_per_trial": 3,
+    "python_trials": 3
   },
   "transcendental_ulp": {
+    "reference": "NumPy FP64 (libm)",
     "n_points": 10000,
+    "exp_domain": "[-50.0, 50.0] + boundary {709.5, 709.78, -720.0}",
+    "log_domain": "[1e-12, 1e12] + subnormals {1e-308, 1e-310, 1e-320, 5e-324}",
     "exp_d_max_ulp": 1.0,
     "exp_vec_2d_max_ulp": 1.0,
-    "log_d_max_ulp": 2.0
+    "log_d_max_ulp": 2.0,
+    "exp_d_boundary_max_ulp": 0.0,
+    "exp_vec_2d_boundary_max_ulp": 0.0,
+    "log_d_subnormal_max_ulp": 0.0
   },
   "parity": {
     "parity_class": "A",
     "max_abs_arm64_vs_python_linearized": 3.1086244689504383e-15,
+    "max_abs_neon_c_vs_python_linearized": 2.6645352591003757e-15,
+    "max_abs_scalar_c_vs_python_linearized": 2.6645352591003757e-15,
     "max_abs_arm64_vs_neon_c": 2.220446049250313e-15,
     "max_abs_arm64_vs_scalar_c": 2.220446049250313e-15,
-    "max_abs_johansen_vs_scipy_nl": 0.07713012914715067,
-    "max_abs_euler8_vs_scipy_nl": 0.011152949102874343,
-    "max_abs_gragg246_vs_scipy_nl": 1.3232683648833898e-07,
+    "max_abs_johansen_vs_scipy_nl": 0.0771301291471509,
+    "max_abs_euler8_vs_scipy_nl": 0.011152949102874565,
+    "max_abs_gragg246_vs_scipy_nl": 1.323268367103836e-07,
     "max_abs_gragg4_vs_scipy_nl": 8.72635297355373e-12,
     "max_walras_residual_arm64": 1.8853983366655834e-12,
-    "max_scipy_nl_residual": 1.0483590715192916e-15,
+    "max_scipy_nl_residual": 1.0320235220469038e-15,
     "max_scipy_nl_walras": 1.3989747990395367e-15
+  },
+  "numeraire_sensitivity": {
+    "us_chn_25": {
+      "w_USA": {
+        "max_nl_residual": 6.265280679535038e-16,
+        "walras_residual": 4.19692439711861e-16,
+        "ev_pct": {
+          "USA": 0.086452,
+          "CHN": -0.325299,
+          "EUR": -0.04189,
+          "IND": 0.067453,
+          "EAP": -0.039316,
+          "ROW": 0.062824
+        },
+        "tot_pct": {
+          "USA": 1.59088,
+          "CHN": -1.468504,
+          "EUR": -0.000227,
+          "IND": 0.280323,
+          "EAP": 0.001013,
+          "ROW": 0.126708
+        }
+      },
+      "w_CHN": {
+        "max_nl_residual": 8.59358630331471e-16,
+        "walras_residual": 8.39384879423722e-16,
+        "ev_pct": {
+          "USA": -0.019078,
+          "CHN": -0.219843,
+          "EUR": 0.080336,
+          "IND": 0.032955,
+          "EAP": 0.057054,
+          "ROW": -0.037201
+        },
+        "tot_pct": {
+          "USA": 1.376055,
+          "CHN": -1.368704,
+          "EUR": 0.118735,
+          "IND": 0.230776,
+          "EAP": 0.08318,
+          "ROW": 0.03417
+        }
+      },
+      "w_ROW": {
+        "max_nl_residual": 6.642812140833769e-16,
+        "walras_residual": 4.19692439711861e-16,
+        "ev_pct": {
+          "USA": 0.043788,
+          "CHN": -0.282618,
+          "EUR": 0.007566,
+          "IND": 0.053493,
+          "EAP": -0.000323,
+          "ROW": 0.022358
+        },
+        "tot_pct": {
+          "USA": 1.50397,
+          "CHN": -1.428131,
+          "EUR": 0.047889,
+          "IND": 0.260285,
+          "EAP": 0.034254,
+          "ROW": 0.089264
+        }
+      },
+      "w_Lweighted": {
+        "max_nl_residual": 9.021058326922848e-16,
+        "walras_residual": 2.7979495980790734e-16,
+        "ev_pct": {
+          "USA": 0.042381,
+          "CHN": -0.281212,
+          "EUR": 0.009196,
+          "IND": 0.053033,
+          "EAP": 0.000963,
+          "ROW": 0.021024
+        },
+        "tot_pct": {
+          "USA": 1.501105,
+          "CHN": -1.4268,
+          "EUR": 0.049476,
+          "IND": 0.259624,
+          "EAP": 0.03535,
+          "ROW": 0.08803
+        }
+      }
+    },
+    "us_chn_50": {
+      "w_USA": {
+        "max_nl_residual": 7.106787340629257e-16,
+        "walras_residual": 1.3989747990395367e-16,
+        "ev_pct": {
+          "USA": 0.022066,
+          "CHN": -0.495664,
+          "EUR": -0.056672,
+          "IND": 0.100595,
+          "EAP": -0.051461,
+          "ROW": 0.093679
+        },
+        "tot_pct": {
+          "USA": 2.299934,
+          "CHN": -2.161451,
+          "EUR": 0.009265,
+          "IND": 0.41652,
+          "EAP": 0.015763,
+          "ROW": 0.192477
+        }
+      },
+      "w_CHN": {
+        "max_nl_residual": 7.519200953436894e-16,
+        "walras_residual": 5.595899196158147e-16,
+        "ev_pct": {
+          "USA": -0.129735,
+          "CHN": -0.341067,
+          "EUR": 0.11968,
+          "IND": 0.050146,
+          "EAP": 0.087533,
+          "ROW": -0.051429
+        },
+        "tot_pct": {
+          "USA": 1.978729,
+          "CHN": -2.00686,
+          "EUR": 0.180953,
+          "IND": 0.34314,
+          "EAP": 0.134073,
+          "ROW": 0.057905
+        }
+      },
+      "w_ROW": {
+        "max_nl_residual": 6.558208170367513e-16,
+        "walras_residual": 2.7979495980790734e-16,
+        "ev_pct": {
+          "USA": -0.038015,
+          "CHN": -0.434371,
+          "EUR": 0.013215,
+          "IND": 0.080599,
+          "EAP": 0.003621,
+          "ROW": 0.036187
+        },
+        "tot_pct": {
+          "USA": 2.172669,
+          "CHN": -2.100201,
+          "EUR": 0.077264,
+          "IND": 0.38746,
+          "EAP": 0.062633,
+          "ROW": 0.139145
+        }
+      },
+      "w_Lweighted": {
+        "max_nl_residual": 7.920631785462584e-16,
+        "walras_residual": 5.595899196158147e-16,
+        "ev_pct": {
+          "USA": -0.040685,
+          "CHN": -0.43165,
+          "EUR": 0.016318,
+          "IND": 0.079711,
+          "EAP": 0.006066,
+          "ROW": 0.033634
+        },
+        "tot_pct": {
+          "USA": 2.167018,
+          "CHN": -2.097481,
+          "EUR": 0.080284,
+          "IND": 0.386169,
+          "EAP": 0.064715,
+          "ROW": 0.136778
+        }
+      }
+    },
+    "eur_cbam_25": {
+      "w_USA": {
+        "max_nl_residual": 8.271851742777915e-16,
+        "walras_residual": 8.39384879423722e-16,
+        "ev_pct": {
+          "USA": -0.069862,
+          "CHN": -0.051727,
+          "EUR": 0.552937,
+          "IND": -0.075814,
+          "EAP": -0.096979,
+          "ROW": -0.423855
+        },
+        "tot_pct": {
+          "USA": -0.625683,
+          "CHN": -0.402563,
+          "EUR": 4.335946,
+          "IND": -0.409297,
+          "EAP": -0.557407,
+          "ROW": -2.095305
+        }
+      },
+      "w_CHN": {
+        "max_nl_residual": 1.0998568273296402e-15,
+        "walras_residual": 1.1191798392316294e-15,
+        "ev_pct": {
+          "USA": -0.066256,
+          "CHN": -0.055228,
+          "EUR": 0.548751,
+          "IND": -0.074659,
+          "EAP": -0.100292,
+          "ROW": -0.420422
+        },
+        "tot_pct": {
+          "USA": -0.618767,
+          "CHN": -0.405456,
+          "EUR": 4.331223,
+          "IND": -0.407627,
+          "EAP": -0.56017,
+          "ROW": -2.091956
+        }
+      },
+      "w_ROW": {
+        "max_nl_residual": 8.196468474885753e-16,
+        "walras_residual": 9.792823593276757e-16,
+        "ev_pct": {
+          "USA": -0.089976,
+          "CHN": -0.032209,
+          "EUR": 0.576272,
+          "IND": -0.082251,
+          "EAP": -0.078508,
+          "ROW": -0.443
+        },
+        "tot_pct": {
+          "USA": -0.66425,
+          "CHN": -0.38643,
+          "EUR": 4.362287,
+          "IND": -0.418608,
+          "EAP": -0.542,
+          "ROW": -2.113979
+        }
+      },
+      "w_Lweighted": {
+        "max_nl_residual": 6.085439529191886e-16,
+        "walras_residual": 0.0,
+        "ev_pct": {
+          "USA": -0.050764,
+          "CHN": -0.070272,
+          "EUR": 0.530768,
+          "IND": -0.069699,
+          "EAP": -0.114526,
+          "ROW": -0.40567
+        },
+        "tot_pct": {
+          "USA": -0.589049,
+          "CHN": -0.417887,
+          "EUR": 4.31093,
+          "IND": -0.400454,
+          "EAP": -0.572043,
+          "ROW": -2.077565
+        }
+      }
+    },
+    "eur_cbam_35": {
+      "w_USA": {
+        "max_nl_residual": 1.0255338953017624e-15,
+        "walras_residual": 1.3989747990395367e-16,
+        "ev_pct": {
+          "USA": -0.087034,
+          "CHN": -0.06429,
+          "EUR": 0.570832,
+          "IND": -0.09427,
+          "EAP": -0.120981,
+          "ROW": -0.527008
+        },
+        "tot_pct": {
+          "USA": -0.793224,
+          "CHN": -0.512335,
+          "EUR": 5.476831,
+          "IND": -0.518675,
+          "EAP": -0.70679,
+          "ROW": -2.625248
+        }
+      },
+      "w_CHN": {
+        "max_nl_residual": 8.199557717597675e-16,
+        "walras_residual": 1.1191798392316294e-15,
+        "ev_pct": {
+          "USA": -0.082516,
+          "CHN": -0.068675,
+          "EUR": 0.565604,
+          "IND": -0.092824,
+          "EAP": -0.12513,
+          "ROW": -0.522695
+        },
+        "tot_pct": {
+          "USA": -0.784525,
+          "CHN": -0.515942,
+          "EUR": 5.470661,
+          "IND": -0.516564,
+          "EAP": -0.710227,
+          "ROW": -2.620966
+        }
+      },
+      "w_ROW": {
+        "max_nl_residual": 9.30237921587101e-16,
+        "walras_residual": 4.19692439711861e-16,
+        "ev_pct": {
+          "USA": -0.112017,
+          "CHN": -0.04005,
+          "EUR": 0.59973,
+          "IND": -0.102262,
+          "EAP": -0.098044,
+          "ROW": -0.550849
+        },
+        "tot_pct": {
+          "USA": -0.841317,
+          "CHN": -0.492395,
+          "EUR": 5.510945,
+          "IND": -0.530346,
+          "EAP": -0.687792,
+          "ROW": -2.648915
+        }
+      },
+      "w_Lweighted": {
+        "max_nl_residual": 5.9376481289014815e-16,
+        "walras_residual": 4.19692439711861e-16,
+        "ev_pct": {
+          "USA": -0.063063,
+          "CHN": -0.087567,
+          "EUR": 0.543085,
+          "IND": -0.086596,
+          "EAP": -0.143004,
+          "ROW": -0.50412
+        },
+        "tot_pct": {
+          "USA": -0.747054,
+          "CHN": -0.531478,
+          "EUR": 5.444088,
+          "IND": -0.507473,
+          "EAP": -0.72503,
+          "ROW": -2.602523
+        }
+      }
+    },
+    "eur_cbam_50": {
+      "w_USA": {
+        "max_nl_residual": 7.127774322372687e-16,
+        "walras_residual": 8.39384879423722e-16,
+        "ev_pct": {
+          "USA": -0.105915,
+          "CHN": -0.078177,
+          "EUR": 0.50889,
+          "IND": -0.114483,
+          "EAP": -0.147464,
+          "ROW": -0.638108
+        },
+        "tot_pct": {
+          "USA": -0.983853,
+          "CHN": -0.638937,
+          "EUR": 6.754557,
+          "IND": -0.643023,
+          "EAP": -0.876822,
+          "ROW": -3.205512
+        }
+      },
+      "w_CHN": {
+        "max_nl_residual": 6.551969285145567e-16,
+        "walras_residual": 5.595899196158147e-16,
+        "ev_pct": {
+          "USA": -0.10042,
+          "CHN": -0.083511,
+          "EUR": 0.502565,
+          "IND": -0.112725,
+          "EAP": -0.152509,
+          "ROW": -0.632845
+        },
+        "tot_pct": {
+          "USA": -0.973222,
+          "CHN": -0.643297,
+          "EUR": 6.746678,
+          "IND": -0.640426,
+          "EAP": -0.880964,
+          "ROW": -3.200176
+        }
+      },
+      "w_ROW": {
+        "max_nl_residual": 8.270018739695463e-16,
+        "walras_residual": 4.19692439711861e-16,
+        "ev_pct": {
+          "USA": -0.136046,
+          "CHN": -0.048946,
+          "EUR": 0.543557,
+          "IND": -0.124119,
+          "EAP": -0.119809,
+          "ROW": -0.666955
+        },
+        "tot_pct": {
+          "USA": -1.042131,
+          "CHN": -0.615035,
+          "EUR": 6.797758,
+          "IND": -0.657258,
+          "EAP": -0.854118,
+          "ROW": -3.23476
+        }
+      },
+      "w_Lweighted": {
+        "max_nl_residual": 6.551105605246895e-16,
+        "walras_residual": 2.7979495980790734e-16,
+        "ev_pct": {
+          "USA": -0.076594,
+          "CHN": -0.106649,
+          "EUR": 0.475127,
+          "IND": -0.105098,
+          "EAP": -0.174396,
+          "ROW": -0.610019
+        },
+        "tot_pct": {
+          "USA": -0.927106,
+          "CHN": -0.662209,
+          "EUR": 6.712504,
+          "IND": -0.629165,
+          "EAP": -0.898932,
+          "ROW": -3.177027
+        }
+      }
+    }
   },
   "timings_ms_per_20scen_sweep": {
     "arm64_neon": {
-      "median_ms": 41.9982,
-      "min_ms": 41.2414,
-      "max_ms": 42.5348,
-      "scenarios_per_sec": 476.21,
+      "median_ms": 46.1582,
+      "min_ms": 42.5137,
+      "max_ms": 49.3494,
+      "scenarios_per_sec": 433.29,
       "trials_ms": [
-        41.3778,
-        41.4031,
-        41.8029,
-        41.2414,
-        42.4651,
-        42.0867,
-        42.5348,
-        42.1942,
-        41.9096,
-        42.3485
+        45.7629,
+        49.3494,
+        48.2702,
+        42.5137,
+        46.0511,
+        45.6055,
+        47.0236,
+        45.7261,
+        46.2654,
+        47.2211
       ]
     },
     "neon_c": {
-      "median_ms": 41.8942,
-      "min_ms": 41.5233,
-      "max_ms": 42.5094,
-      "scenarios_per_sec": 477.39,
+      "median_ms": 49.2364,
+      "min_ms": 44.9576,
+      "max_ms": 55.0533,
+      "scenarios_per_sec": 406.2,
       "trials_ms": [
-        41.9292,
-        42.4632,
-        41.5233,
-        42.0982,
-        41.7684,
-        41.614,
-        41.8591,
-        41.6477,
-        42.5094,
-        42.0198
+        47.9011,
+        55.0533,
+        44.9576,
+        48.8187,
+        50.9127,
+        49.2143,
+        48.7383,
+        49.2585,
+        49.6007,
+        50.0976
       ]
     },
     "scalar_c": {
-      "median_ms": 42.7365,
-      "min_ms": 42.2076,
-      "max_ms": 43.2046,
-      "scenarios_per_sec": 467.98,
+      "median_ms": 49.3129,
+      "min_ms": 47.8029,
+      "max_ms": 52.5512,
+      "scenarios_per_sec": 405.57,
       "trials_ms": [
-        43.0233,
-        42.3453,
-        42.8431,
-        42.5593,
-        42.2076,
-        42.7001,
-        42.773,
-        43.2046,
-        42.9912,
-        42.5376
+        49.5805,
+        52.5512,
+        49.6853,
+        51.8663,
+        49.4166,
+        48.9782,
+        47.8029,
+        48.1417,
+        48.8871,
+        49.2092
       ]
     },
     "python_scipy_nonlinear": {
-      "median_ms": 2897.1452,
-      "scenarios_per_sec": 6.9,
+      "median_ms": 282.3031,
+      "min_ms": 282.0539,
+      "max_ms": 286.1285,
+      "scenarios_per_sec": 70.85,
       "trials_ms": [
-        2897.1452,
-        2907.5813,
-        2865.5454
+        282.3031,
+        282.0539,
+        286.1285
       ]
     },
     "python_numpy_gempack": {
-      "median_ms": 889.8267,
-      "scenarios_per_sec": 22.48
+      "median_ms": 234.8637,
+      "min_ms": 234.7226,
+      "max_ms": 250.2626,
+      "scenarios_per_sec": 85.16,
+      "trials_ms": [
+        250.2626,
+        234.7226,
+        234.8637
+      ]
     }
   },
   "speedups_arm64_vs": {
-    "neon_c": 0.998,
-    "scalar_c": 1.018,
-    "python_scipy_nonlinear": 68.98,
-    "python_numpy_gempack": 21.19
+    "neon_c": 1.067,
+    "scalar_c": 1.068,
+    "python_scipy_nonlinear": 6.12,
+    "python_numpy_gempack": 5.09
   },
   "scenarios": [
     {
@@ -129,10 +570,10 @@
       "group": "US_CHN_TARIFF",
       "name": "US-CHN Reciprocal Tariff +5%",
       "rate": 0.05,
-      "err_johansen": 0.00046611517476563384,
-      "err_euler8": 5.8548590353979524e-05,
-      "err_gragg_2_4_6": 8.393286066166183e-14,
-      "err_gragg_4_8_12_16": 2.6645352591003757e-15,
+      "err_johansen": 0.0004661151747669418,
+      "err_euler8": 5.8548590355287505e-05,
+      "err_gragg_2_4_6": 8.526512829121202e-14,
+      "err_gragg_4_8_12_16": 4.884981308350689e-15,
       "walras_residual": 5.595899196158147e-16,
       "ev_pct": {
         "USA": 0.044215,
@@ -164,8 +605,8 @@
       "group": "US_CHN_TARIFF",
       "name": "US-CHN Reciprocal Tariff +10%",
       "rate": 0.1,
-      "err_johansen": 0.001759076750256619,
-      "err_euler8": 0.00022117693670867244,
+      "err_johansen": 0.0017590767502562582,
+      "err_euler8": 0.00022117693670831162,
       "err_gragg_2_4_6": 7.994938044930677e-12,
       "err_gragg_4_8_12_16": 3.9968028886505635e-15,
       "walras_residual": 4.19692439711861e-16,
@@ -199,8 +640,8 @@
       "group": "US_CHN_TARIFF",
       "name": "US-CHN Reciprocal Tariff +15%",
       "rate": 0.15,
-      "err_johansen": 0.0037329019843986705,
-      "err_euler8": 0.0004684453085241104,
+      "err_johansen": 0.003732901984398407,
+      "err_euler8": 0.0004684453085238467,
       "err_gragg_2_4_6": 1.0360956537169841e-10,
       "err_gragg_4_8_12_16": 3.9968028886505635e-15,
       "walras_residual": 1.3989747990395367e-16,
@@ -234,10 +675,10 @@
       "group": "US_CHN_TARIFF",
       "name": "US-CHN Reciprocal Tariff +20%",
       "rate": 0.2,
-      "err_johansen": 0.00625937203366311,
-      "err_euler8": 0.0007822353082438879,
-      "err_gragg_2_4_6": 6.042997213739909e-10,
-      "err_gragg_4_8_12_16": 3.1086244689504383e-15,
+      "err_johansen": 0.006259372033661257,
+      "err_euler8": 0.0007822353082420352,
+      "err_gragg_2_4_6": 6.043007205747131e-10,
+      "err_gragg_4_8_12_16": 2.220446049250313e-15,
       "walras_residual": 4.19692439711861e-16,
       "ev_pct": {
         "USA": 0.089186,
@@ -269,8 +710,8 @@
       "group": "US_CHN_TARIFF",
       "name": "US-CHN Reciprocal Tariff +25%",
       "rate": 0.25,
-      "err_johansen": 0.009228276253254265,
-      "err_euler8": 0.0011465693842617128,
+      "err_johansen": 0.009228276253254116,
+      "err_euler8": 0.0011465693842615636,
       "err_gragg_2_4_6": 2.2877127969778144e-09,
       "err_gragg_4_8_12_16": 1.7319479184152442e-14,
       "walras_residual": 1.3989747990395367e-16,
@@ -304,10 +745,10 @@
       "group": "US_CHN_TARIFF",
       "name": "US-CHN Reciprocal Tariff +30%",
       "rate": 0.3,
-      "err_johansen": 0.012546352528347238,
-      "err_euler8": 0.0015478823468975667,
-      "err_gragg_2_4_6": 6.521253981262021e-09,
-      "err_gragg_4_8_12_16": 6.794564910705958e-14,
+      "err_johansen": 0.01254635252834916,
+      "err_euler8": 0.0015478823468994887,
+      "err_gragg_2_4_6": 6.521253426150508e-09,
+      "err_gragg_4_8_12_16": 6.972200594645983e-14,
       "walras_residual": 2.2383596784632587e-15,
       "ev_pct": {
         "USA": 0.078677,
@@ -339,10 +780,10 @@
       "group": "US_CHN_TARIFF",
       "name": "US-CHN Reciprocal Tariff +35%",
       "rate": 0.35,
-      "err_johansen": 0.016135596555982755,
-      "err_euler8": 0.0019749768380592433,
-      "err_gragg_2_4_6": 1.52936048269936e-08,
-      "err_gragg_4_8_12_16": 2.2382096176443156e-13,
+      "err_johansen": 0.016135596555985933,
+      "err_euler8": 0.0019749768380624214,
+      "err_gragg_2_4_6": 1.5293603272681366e-08,
+      "err_gragg_4_8_12_16": 2.2737367544323206e-13,
       "walras_residual": 5.735796676062101e-15,
       "ev_pct": {
         "USA": 0.067355,
@@ -374,10 +815,10 @@
       "group": "US_CHN_TARIFF",
       "name": "US-CHN Reciprocal Tariff +40%",
       "rate": 0.4,
-      "err_johansen": 0.019931347082973103,
-      "err_euler8": 0.002418814125089,
-      "err_gragg_2_4_6": 3.111070812078509e-08,
-      "err_gragg_4_8_12_16": 5.981881656680343e-13,
+      "err_johansen": 0.019931347082971708,
+      "err_euler8": 0.0024188141250876052,
+      "err_gragg_2_4_6": 3.111070800976279e-08,
+      "err_gragg_4_8_12_16": 5.968558980384842e-13,
       "walras_residual": 2.7699701020982827e-14,
       "ev_pct": {
         "USA": 0.053615,
@@ -409,10 +850,10 @@
       "group": "US_CHN_TARIFF",
       "name": "US-CHN Reciprocal Tariff +45%",
       "rate": 0.45,
-      "err_johansen": 0.023880381171307585,
-      "err_euler8": 0.0028722345778966207,
-      "err_gragg_2_4_6": 5.680199222091176e-08,
-      "err_gragg_4_8_12_16": 1.4104273304837989e-12,
+      "err_johansen": 0.023880381171308758,
+      "err_euler8": 0.0028722345778977934,
+      "err_gragg_2_4_6": 5.680199155477794e-08,
+      "err_gragg_4_8_12_16": 1.411759598113349e-12,
       "walras_residual": 6.743058531370567e-14,
       "ev_pct": {
         "USA": 0.038307,
@@ -444,10 +885,10 @@
       "group": "US_CHN_TARIFF",
       "name": "US-CHN Reciprocal Tariff +50%",
       "rate": 0.5,
-      "err_johansen": 0.027939143807112453,
-      "err_euler8": 0.00332966347223166,
-      "err_gragg_2_4_6": 9.528288857918454e-08,
-      "err_gragg_4_8_12_16": 2.9771740628348198e-12,
+      "err_johansen": 0.02793914380711414,
+      "err_euler8": 0.0033296634722333462,
+      "err_gragg_2_4_6": 9.528288791305073e-08,
+      "err_gragg_4_8_12_16": 2.97895041967422e-12,
       "walras_residual": 1.527680480551174e-13,
       "ev_pct": {
         "USA": 0.022066,
@@ -479,9 +920,9 @@
       "group": "EUR_CBAM",
       "name": "EU CBAM Border Levy +5%",
       "rate": 0.05,
-      "err_johansen": 0.0010135141459918229,
-      "err_euler8": 0.0001312268061514077,
-      "err_gragg_2_4_6": 8.354428260304303e-14,
+      "err_johansen": 0.001013514145992711,
+      "err_euler8": 0.00013122680615229587,
+      "err_gragg_2_4_6": 8.443246102274315e-14,
       "err_gragg_4_8_12_16": 3.552713678800501e-15,
       "walras_residual": 4.19692439711861e-16,
       "ev_pct": {
@@ -514,10 +955,10 @@
       "group": "EUR_CBAM",
       "name": "EU CBAM Border Levy +10%",
       "rate": 0.1,
-      "err_johansen": 0.003964889373839042,
-      "err_euler8": 0.0005279445846956832,
-      "err_gragg_2_4_6": 8.126388451046296e-12,
-      "err_gragg_4_8_12_16": 3.552713678800501e-15,
+      "err_johansen": 0.003964889373838321,
+      "err_euler8": 0.0005279445846949615,
+      "err_gragg_2_4_6": 8.12566680608029e-12,
+      "err_gragg_4_8_12_16": 2.6645352591003757e-15,
       "walras_residual": 4.19692439711861e-16,
       "ev_pct": {
         "USA": -0.033855,
@@ -549,10 +990,10 @@
       "group": "EUR_CBAM",
       "name": "EU CBAM Border Levy +15%",
       "rate": 0.15,
-      "err_johansen": 0.008697709555992916,
-      "err_euler8": 0.0011842881248764203,
-      "err_gragg_2_4_6": 1.0638928626960364e-10,
-      "err_gragg_4_8_12_16": 2.6645352591003757e-15,
+      "err_johansen": 0.008697709555992361,
+      "err_euler8": 0.0011842881248758652,
+      "err_gragg_2_4_6": 1.0638873115809133e-10,
+      "err_gragg_4_8_12_16": 3.1086244689504383e-15,
       "walras_residual": 1.3989747990395367e-16,
       "ev_pct": {
         "USA": -0.047522,
@@ -584,10 +1025,10 @@
       "group": "EUR_CBAM",
       "name": "EU CBAM Border Levy +20%",
       "rate": 0.2,
-      "err_johansen": 0.015037950007355194,
-      "err_euler8": 0.0020841060938778244,
-      "err_gragg_2_4_6": 6.19562456893874e-10,
-      "err_gragg_4_8_12_16": 1.0658141036401503e-14,
+      "err_johansen": 0.015037950007355527,
+      "err_euler8": 0.0020841060938781575,
+      "err_gragg_2_4_6": 6.195627899607814e-10,
+      "err_gragg_4_8_12_16": 1.1102230246251565e-14,
       "walras_residual": 1.3989747990395367e-15,
       "ev_pct": {
         "USA": -0.05944,
@@ -619,10 +1060,10 @@
       "group": "EUR_CBAM",
       "name": "EU CBAM Border Levy +25%",
       "rate": 0.25,
-      "err_johansen": 0.022805527277971416,
-      "err_euler8": 0.0032045607273251675,
-      "err_gragg_2_4_6": 2.3441834584581045e-09,
-      "err_gragg_4_8_12_16": 6.616929226765933e-14,
+      "err_johansen": 0.022805527277971305,
+      "err_euler8": 0.0032045607273250565,
+      "err_gragg_2_4_6": 2.344183347435802e-09,
+      "err_gragg_4_8_12_16": 6.52811138479592e-14,
       "walras_residual": 1.4829132869819087e-14,
       "ev_pct": {
         "USA": -0.069862,
@@ -654,9 +1095,9 @@
       "group": "EUR_CBAM",
       "name": "EU CBAM Border Levy +30%",
       "rate": 0.3,
-      "err_johansen": 0.03182220311100231,
-      "err_euler8": 0.004518924696481796,
-      "err_gragg_2_4_6": 6.830713494831997e-09,
+      "err_johansen": 0.03182220311100126,
+      "err_euler8": 0.004518924696480742,
+      "err_gragg_2_4_6": 6.8307124401201236e-09,
       "err_gragg_4_8_12_16": 2.815525590449397e-13,
       "walras_residual": 6.49124306754345e-14,
       "ev_pct": {
@@ -689,10 +1130,10 @@
       "group": "EUR_CBAM",
       "name": "EU CBAM Border Levy +35%",
       "rate": 0.35,
-      "err_johansen": 0.04191692563071414,
-      "err_euler8": 0.005998761629295801,
-      "err_gragg_2_4_6": 1.6759454712911293e-08,
-      "err_gragg_4_8_12_16": 8.824052599720744e-13,
+      "err_johansen": 0.041916925630714474,
+      "err_euler8": 0.005998761629296134,
+      "err_gragg_2_4_6": 1.67594550459782e-08,
+      "err_gragg_4_8_12_16": 8.806289031326742e-13,
       "walras_residual": 1.9501708698611142e-13,
       "ev_pct": {
         "USA": -0.087034,
@@ -724,9 +1165,9 @@
       "group": "EUR_CBAM",
       "name": "EU CBAM Border Levy +40%",
       "rate": 0.4,
-      "err_johansen": 0.052929300552183145,
-      "err_euler8": 0.007615589255173916,
-      "err_gragg_2_4_6": 3.640430068507783e-08,
+      "err_johansen": 0.05292930055218281,
+      "err_euler8": 0.007615589255173583,
+      "err_gragg_2_4_6": 3.640430035201092e-08,
       "err_gragg_4_8_12_16": 2.1933566074494593e-12,
       "walras_residual": 4.816670233093125e-13,
       "ev_pct": {
@@ -759,10 +1200,10 @@
       "group": "EUR_CBAM",
       "name": "EU CBAM Border Levy +45%",
       "rate": 0.45,
-      "err_johansen": 0.06471166720941923,
-      "err_euler8": 0.009342092647630307,
-      "err_gragg_2_4_6": 7.207151997423722e-08,
-      "err_gragg_4_8_12_16": 4.654499008438506e-12,
+      "err_johansen": 0.06471166720941968,
+      "err_euler8": 0.009342092647630751,
+      "err_gragg_2_4_6": 7.207152041832643e-08,
+      "err_gragg_4_8_12_16": 4.6553871868582064e-12,
       "walras_residual": 1.011458779705585e-12,
       "ev_pct": {
         "USA": -0.100372,
@@ -794,9 +1235,9 @@
       "group": "EUR_CBAM",
       "name": "EU CBAM Border Levy +50%",
       "rate": 0.5,
-      "err_johansen": 0.07713012914715067,
-      "err_euler8": 0.011152949102874343,
-      "err_gragg_2_4_6": 1.3232683648833898e-07,
+      "err_johansen": 0.0771301291471509,
+      "err_euler8": 0.011152949102874565,
+      "err_gragg_2_4_6": 1.323268367103836e-07,
       "err_gragg_4_8_12_16": 8.72635297355373e-12,
       "walras_residual": 1.8853983366655834e-12,
       "ev_pct": {

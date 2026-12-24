@@ -5,14 +5,28 @@
  * Uses the EXACT same 4-row x 4-column register-blocked 128-bit NEON FP64 (`float64x2_t`)
  * LU trailing update, 4-wide NEON back-substitution, NEON AXPY/smoothing/extrapolation,
  * identical binary I/O, and identical CNTVCT_EL0 compute-only timer boundary as `dist/cge_arm64`.
+ * Note: assemble_and_solve calls scalar libm exp()/log(), whereas `dist/cge_arm64` uses an
+ * inline 4-wide NEON `.2d` exp kernel (`_exp_vec_2d`).
  */
 
 #include <arm_neon.h>
+#include <ctype.h>
+#include <errno.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+static int parse_reps_strict(const char *s, uint64_t *out) {
+    if (!s || !isdigit((unsigned char)s[0])) return 0;
+    errno = 0;
+    char *end = NULL;
+    unsigned long long val = strtoull(s, &end, 10);
+    if (errno == ERANGE || !end || *end != '\0' || val == 0) return 0;
+    *out = (uint64_t)val;
+    return 1;
+}
 
 static inline uint64_t read_cntvct(void) {
     uint64_t v;
@@ -68,7 +82,7 @@ static int lu_solve_neon(CgeCtx *c) {
         double best_abs = -1.0;
         for (uint64_t i = k; i < M; i++) {
             double v = A[i * STR + k];
-            if (isnan(v)) return 0;
+            if (!isfinite(v)) return 0;
             double av = fabs(v);
             if (av > best_abs) {
                 best_abs = av;
@@ -453,8 +467,10 @@ static void lagrange_weights(const uint64_t *steps, int k, double *w) {
 
 int main(int argc, char **argv) {
     if (argc < 3) return 1;
-    uint64_t reps = (argc >= 4) ? strtoull(argv[3], NULL, 10) : 1;
-    if (reps == 0) return 1;
+    uint64_t reps = 1;
+    if (argc >= 4) {
+        if (!parse_reps_strict(argv[3], &reps)) return 1;
+    }
 
     FILE *fp = fopen(argv[1], "rb");
     if (!fp) return 2;
@@ -523,7 +539,13 @@ int main(int argc, char **argv) {
 
     uint64_t out_bytes = 64 + 4 * c.n_scen * c.M * sizeof(double);
     uint8_t *out_buf = malloc(out_bytes);
-    if (!out_buf || !c.A || !c.b) return 6;
+    if (!c.Q0 || !c.Lbar || !c.Kbar || !c.Y0 || !c.az || !c.alpha || !c.u0_ext || !c.v0 ||
+        !c.A || !c.b || !c.mult || !c.act || !c.levels || !c.Tcur || !c.vcur || !c.dv ||
+        !c.du0 || !c.du || !c.u_prev || !c.u_curr || !c.u_next || !c.g_acc ||
+        !c.sL || !c.sK || !c.wL || !c.rK || !c.phiZ || !c.phiC || !c.mu || !c.psi ||
+        !c.Vland || !c.Rtar || !out_buf) {
+        return 6;
+    }
     double *out_data = (double *)(out_buf + 64);
 
     for (uint64_t r = 0; r < c.R; r++) {

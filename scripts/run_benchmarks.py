@@ -66,12 +66,17 @@ def read_out_header_and_data(path: pathlib.Path) -> tuple[dict, np.ndarray]:
 
 
 def measure_transcendental_ulps() -> dict:
-    """Measure exact hardware ULP error of _exp_d, _exp_vec_2d, and _log_d on 10,000 points."""
+    """Measure exact hardware ULP error of _exp_d, _exp_vec_2d, and _log_d on 10,000 points + boundaries."""
     with tempfile.TemporaryDirectory() as td:
         tdir = pathlib.Path(td)
-        exp_xs = np.linspace(-50.0, 50.0, 10000, dtype=np.float64)
-        log_xs = np.geomspace(1e-12, 1e12, 10000, dtype=np.float64)
+        exp_main = np.linspace(-50.0, 50.0, 10000, dtype=np.float64)
+        exp_edge = np.array([709.5, 709.78, -720.0], dtype=np.float64)
+        exp_xs = np.concatenate([exp_main, exp_edge])
+        log_main = np.geomspace(1e-12, 1e12, 10000, dtype=np.float64)
+        log_edge = np.array([1e-308, 1e-310, 1e-320, 5e-324], dtype=np.float64)
+        log_xs = np.concatenate([log_main, log_edge])
         n_exp, n_log = len(exp_xs), len(log_xs)
+        n_exp_main, n_log_main = len(exp_main), len(log_main)
         in_bin = tdir / "ulp_in.bin"
         out_bin = tdir / "ulp_out.bin"
         in_bin.write_bytes(
@@ -148,13 +153,30 @@ def measure_transcendental_ulps() -> dict:
         out = np.frombuffer(out_bin.read_bytes(), dtype="<f8")
 
         def ulp_stats(got: np.ndarray, ref: np.ndarray) -> float:
-            return float(max(abs(g - r) / math.ulp(r) for g, r in zip(got, ref) if r != 0.0))
+            vals = []
+            for g, r in zip(got, ref):
+                assert math.isfinite(float(g)), f"Non-finite transcendental output {g} for ref {r}"
+                if r != 0.0:
+                    vals.append(abs(float(g) - float(r)) / math.ulp(float(r)))
+            return float(max(vals))
+
+        ref_exp = np.exp(exp_xs)
+        ref_log = np.log(log_xs)
+        out_exp_s = out[:n_exp]
+        out_exp_v = out[n_exp : 2 * n_exp]
+        out_log_s = out[2 * n_exp :]
 
         return {
-            "n_points": n_exp,
-            "exp_d_max_ulp": round(ulp_stats(out[:n_exp], np.exp(exp_xs)), 4),
-            "exp_vec_2d_max_ulp": round(ulp_stats(out[n_exp : 2 * n_exp], np.exp(exp_xs)), 4),
-            "log_d_max_ulp": round(ulp_stats(out[2 * n_exp :], np.log(log_xs)), 4),
+            "reference": "NumPy FP64 (libm)",
+            "n_points": n_exp_main,
+            "exp_domain": "[-50.0, 50.0] + boundary {709.5, 709.78, -720.0}",
+            "log_domain": "[1e-12, 1e12] + subnormals {1e-308, 1e-310, 1e-320, 5e-324}",
+            "exp_d_max_ulp": round(ulp_stats(out_exp_s[:n_exp_main], ref_exp[:n_exp_main]), 4),
+            "exp_vec_2d_max_ulp": round(ulp_stats(out_exp_v[:n_exp_main], ref_exp[:n_exp_main]), 4),
+            "log_d_max_ulp": round(ulp_stats(out_log_s[:n_log_main], ref_log[:n_log_main]), 4),
+            "exp_d_boundary_max_ulp": round(ulp_stats(out_exp_s[n_exp_main:], ref_exp[n_exp_main:]), 4),
+            "exp_vec_2d_boundary_max_ulp": round(ulp_stats(out_exp_v[n_exp_main:], ref_exp[n_exp_main:]), 4),
+            "log_d_subnormal_max_ulp": round(ulp_stats(out_log_s[n_log_main:], ref_log[n_log_main:]), 4),
         }
 
 
@@ -202,10 +224,10 @@ def main() -> None:
                     times_c.append(hdr["ms_per_sweep"])
 
         hdr_arm, arr_arm = read_out_header_and_data(p_arm)
-        _, arr_simd = read_out_header_and_data(p_simd)
-        _, arr_c = read_out_header_and_data(p_c)
+        hdr_simd, arr_simd = read_out_header_and_data(p_simd)
+        hdr_c, arr_c = read_out_header_and_data(p_c)
 
-    # 2. Time Python SciPy nonlinear root (3 trials of 20 scenarios)
+    # 2. Time Python SciPy nonlinear root (3 trials of 20 single NL roots)
     times_scipy_nl: list[float] = []
     u_nl_all = np.zeros((n_scen, model.M), dtype=np.float64)
     max_nl_res = 0.0
@@ -220,19 +242,34 @@ def main() -> None:
                 max_nl_walras = max(max_nl_walras, nl_w)
         times_scipy_nl.append((time.perf_counter() - t0) * 1000.0)
 
-    # 3. Time Python NumPy GEMPACK linearized solver (exact matched 20-scenario 4-method workload)
-    t0 = time.perf_counter()
+    # 3. Time Python NumPy GEMPACK linearized solver (EXACT matched 1,120 LU solves/sweep, 3 trials!)
+    w3 = model._lagrange_weights(data["gragg3_steps"])
+    w4 = model._lagrange_weights(data["gragg4_steps"])
+    times_py_gempack: list[float] = []
     py_arr = np.zeros((4, n_scen, model.M), dtype=np.float64)
-    for sc in range(n_scen):
-        T1 = data["T1_all"][sc]
-        py_arr[0, sc] = model.solve_johansen(T1)
-        py_arr[1, sc] = model.solve_euler(T1, data["euler_steps"])
-        py_arr[2, sc] = model.solve_gragg_extrap(T1, data["gragg3_steps"])
-        py_arr[3, sc] = model.solve_gragg_extrap(T1, data["gragg4_steps"])
-    time_py_gempack_ms = (time.perf_counter() - t0) * 1000.0
+    for trial in range(3):
+        t0 = time.perf_counter()
+        for sc in range(n_scen):
+            T1 = data["T1_all"][sc]
+            u_j, u_e, u_g3, u_g4 = model.solve_all_four_matched(
+                T1,
+                data["euler_steps"],
+                data["gragg3_steps"],
+                data["gragg4_steps"],
+                w3=w3,
+                w4=w4,
+            )
+            if trial == 0:
+                py_arr[0, sc] = u_j
+                py_arr[1, sc] = u_e
+                py_arr[2, sc] = u_g3
+                py_arr[3, sc] = u_g4
+        times_py_gempack.append((time.perf_counter() - t0) * 1000.0)
 
-    # 4. Exact parity & error decay telemetry
+    # 4. Exact parity & error decay telemetry across ALL engines
     max_arm_vs_py = float(np.max(np.abs(arr_arm - py_arr)))
+    max_simd_vs_py = float(np.max(np.abs(arr_simd - py_arr)))
+    max_c_vs_py = float(np.max(np.abs(arr_c - py_arr)))
     max_arm_vs_simd = float(np.max(np.abs(arr_arm - arr_simd)))
     max_arm_vs_c = float(np.max(np.abs(arr_arm - arr_c)))
 
@@ -275,10 +312,27 @@ def main() -> None:
             "tot_pct": {reg: round(float(tot_pct[r]), 6) for r, reg in enumerate(sam_meta["regions"])},
         })
 
-    # Dynamic parity_class computation (never hardcoded!)
-    if max_arm_vs_py < 1e-12 and max_arm_vs_simd < 1e-12 and max_err_g4_nl < 1e-10 and max_walras_arm < 1e-11:
+    # 5. Numeraire sensitivity of exogenous current-account transfers B0
+    numeraire_sens = {
+        "us_chn_25": model.numeraire_sensitivity(data["T1_all"][4], sam_meta["regions"]),
+        "us_chn_50": model.numeraire_sensitivity(data["T1_all"][9], sam_meta["regions"]),
+        "eur_cbam_25": model.numeraire_sensitivity(data["T1_all"][14], sam_meta["regions"]),
+        "eur_cbam_35": model.numeraire_sensitivity(data["T1_all"][16], sam_meta["regions"]),
+        "eur_cbam_50": model.numeraire_sensitivity(data["T1_all"][19], sam_meta["regions"]),
+    }
+
+    # Dynamic parity_class computation across ALL engines (never hardcoded!)
+    if (
+        max_arm_vs_py < 1e-12
+        and max_simd_vs_py < 1e-12
+        and max_c_vs_py < 1e-12
+        and max_arm_vs_simd < 1e-12
+        and max_arm_vs_c < 1e-12
+        and max_err_g4_nl < 1e-10
+        and max_walras_arm < 1e-11
+    ):
         parity_class = "A"
-    elif max_arm_vs_py < 1e-9 and max_err_g4_nl < 1e-8:
+    elif max_arm_vs_py < 1e-9 and max_c_vs_py < 1e-9 and max_err_g4_nl < 1e-8:
         parity_class = "B"
     else:
         parity_class = "C"
@@ -287,6 +341,7 @@ def main() -> None:
     med_simd = statistics.median(times_simd)
     med_c = statistics.median(times_c)
     med_scipy_nl = statistics.median(times_scipy_nl)
+    med_py_gempack = statistics.median(times_py_gempack)
 
     ulps = measure_transcendental_ulps()
 
@@ -294,14 +349,27 @@ def main() -> None:
         "hardware": {
             "cpu": cpu_brand,
             "arch": platform.machine(),
-            "os": f"{platform.system()} {platform.mac_ver()[0]}",
+            "os": f"{platform.system()} {platform.release()}",
+            "macos_version": platform.mac_ver()[0],
             "clang": clang_ver,
             "cntfrq_hz": hdr_arm["freq"],
             "cntvct_resolution_ns": round(1e9 / hdr_arm["freq"], 3),
+            "cntfrq_hz_arm64": hdr_arm["freq"],
+            "cntvct_resolution_ns_arm64": round(1e9 / hdr_arm["freq"], 3),
+            "cntfrq_hz_neon_c": hdr_simd["freq"],
+            "cntvct_resolution_ns_neon_c": round(1e9 / hdr_simd["freq"], 3),
+            "cntfrq_hz_scalar_c": hdr_c["freq"],
+            "cntvct_resolution_ns_scalar_c": round(1e9 / hdr_c["freq"], 3),
+            "cntfrq_note": (
+                "Both raw ARM64 and C execute identical mrs CNTFRQ_EL0/CNTVCT_EL0 instructions; "
+                "XNU exposes 24 MHz to SDK 14.0 Mach-O binaries (dist/cge_arm64) and 1 GHz to "
+                "current-SDK Clang binaries on Apple M5; each engine normalizes ticks by its own CNTFRQ_EL0."
+            ),
         },
         "binary": {
             "path": "dist/cge_arm64",
             "total_bytes": ARM64_BIN.stat().st_size,
+            "total_kib": round(ARM64_BIN.stat().st_size / 1024.0, 2),
             "instruction_count": inst_count,
             "neon_2d_opcode_count": neon_2d_count,
         },
@@ -313,13 +381,18 @@ def main() -> None:
             "n_scenarios": n_scen,
             "methods": ["Johansen (1-step)", "Euler (8-step)", "Gragg (2-4-6)", "Gragg (4-8-12-16)"],
             "lu_solves_per_sweep": n_scen * (1 + (data["euler_steps"] - 1) + (2 + 4 + 6) + (8 + 12 + 16)),
+            "numpy_lu_solves_per_sweep": n_scen * (1 + (data["euler_steps"] - 1) + (2 + 4 + 6) + (8 + 12 + 16)),
+            "scipy_nl_roots_per_sweep": n_scen,
             "interleaved_rounds": n_rounds,
             "reps_per_trial": reps_per_trial,
+            "python_trials": 3,
         },
         "transcendental_ulp": ulps,
         "parity": {
             "parity_class": parity_class,
             "max_abs_arm64_vs_python_linearized": max_arm_vs_py,
+            "max_abs_neon_c_vs_python_linearized": max_simd_vs_py,
+            "max_abs_scalar_c_vs_python_linearized": max_c_vs_py,
             "max_abs_arm64_vs_neon_c": max_arm_vs_simd,
             "max_abs_arm64_vs_scalar_c": max_arm_vs_c,
             "max_abs_johansen_vs_scipy_nl": max_err_joh_nl,
@@ -330,6 +403,7 @@ def main() -> None:
             "max_scipy_nl_residual": max_nl_res,
             "max_scipy_nl_walras": max_nl_walras,
         },
+        "numeraire_sensitivity": numeraire_sens,
         "timings_ms_per_20scen_sweep": {
             "arm64_neon": {
                 "median_ms": round(med_arm, 4),
@@ -354,19 +428,24 @@ def main() -> None:
             },
             "python_scipy_nonlinear": {
                 "median_ms": round(med_scipy_nl, 4),
+                "min_ms": round(min(times_scipy_nl), 4),
+                "max_ms": round(max(times_scipy_nl), 4),
                 "scenarios_per_sec": round(n_scen / (med_scipy_nl / 1000.0), 2),
                 "trials_ms": [round(x, 4) for x in times_scipy_nl],
             },
             "python_numpy_gempack": {
-                "median_ms": round(time_py_gempack_ms, 4),
-                "scenarios_per_sec": round(n_scen / (time_py_gempack_ms / 1000.0), 2),
+                "median_ms": round(med_py_gempack, 4),
+                "min_ms": round(min(times_py_gempack), 4),
+                "max_ms": round(max(times_py_gempack), 4),
+                "scenarios_per_sec": round(n_scen / (med_py_gempack / 1000.0), 2),
+                "trials_ms": [round(x, 4) for x in times_py_gempack],
             },
         },
         "speedups_arm64_vs": {
             "neon_c": round(med_simd / med_arm, 3),
             "scalar_c": round(med_c / med_arm, 3),
             "python_scipy_nonlinear": round(med_scipy_nl / med_arm, 2),
-            "python_numpy_gempack": round(time_py_gempack_ms / med_arm, 2),
+            "python_numpy_gempack": round(med_py_gempack / med_arm, 2),
         },
         "scenarios": per_scen,
     }
@@ -374,17 +453,22 @@ def main() -> None:
     OUT_JSON.write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
     print(f"Wrote {OUT_JSON}")
     print(f"  CPU               : {cpu_brand}")
-    print(f"  Binary            : {ARM64_BIN.stat().st_size:,} B, {inst_count} insns, {neon_2d_count} NEON .2d ops")
-    print(f"  Transcendentals   : exp_d={ulps['exp_d_max_ulp']} ULP, exp_2d={ulps['exp_vec_2d_max_ulp']} ULP, log_d={ulps['log_d_max_ulp']} ULP")
+    print(f"  Timer freq        : ARM64={hdr_arm['freq']:,} Hz, NEON-C={hdr_simd['freq']:,} Hz, Scalar-C={hdr_c['freq']:,} Hz")
+    print(f"  Binary            : {ARM64_BIN.stat().st_size:,} B ({ARM64_BIN.stat().st_size/1024:.2f} KiB), {inst_count} insns, {neon_2d_count} NEON .2d ops")
+    print(
+        f"  Transcendentals   : exp_d={ulps['exp_d_max_ulp']} ULP (edge={ulps['exp_d_boundary_max_ulp']}), "
+        f"exp_2d={ulps['exp_vec_2d_max_ulp']} ULP (edge={ulps['exp_vec_2d_boundary_max_ulp']}), "
+        f"log_d={ulps['log_d_max_ulp']} ULP (subnorm={ulps['log_d_subnormal_max_ulp']})"
+    )
     print(f"  Parity Class      : {parity_class}")
-    print(f"  |ARM64 - Py|      : {max_arm_vs_py:.3e}")
-    print(f"  |ARM64 - NEON-C|  : {max_arm_vs_simd:.3e}")
+    print(f"  |ARM64 - Py|      : {max_arm_vs_py:.3e} | |NEON-C - Py|: {max_simd_vs_py:.3e} | |Scalar-C - Py|: {max_c_vs_py:.3e}")
+    print(f"  |ARM64 - NEON-C|  : {max_arm_vs_simd:.3e} | |ARM64 - Scalar-C|: {max_arm_vs_c:.3e}")
     print(f"  |Gragg4 - SciPy|  : {max_err_g4_nl:.3e} | Walras={max_walras_arm:.3e}")
     print(f"  ARM64 NEON median : {med_arm:.2f} ms ({n_scen/(med_arm/1000):.1f} scen/s)")
-    print(f"  NEON-C median     : {med_simd:.2f} ms ({med_simd/med_arm:.2f}x vs ARM64)")
-    print(f"  Scalar-C median   : {med_c:.2f} ms ({med_c/med_arm:.2f}x vs ARM64)")
-    print(f"  SciPy NL median   : {med_scipy_nl:.2f} ms ({med_scipy_nl/med_arm:.1f}x vs ARM64)")
-    print(f"  Py NumPy GEMPACK  : {time_py_gempack_ms:.2f} ms ({time_py_gempack_ms/med_arm:.1f}x vs ARM64)")
+    print(f"  NEON-C median     : {med_simd:.2f} ms ({med_simd/med_arm:.3f}x vs ARM64)")
+    print(f"  Scalar-C median   : {med_c:.2f} ms ({med_c/med_arm:.3f}x vs ARM64)")
+    print(f"  Py NumPy GEMPACK  : {med_py_gempack:.2f} ms ({med_py_gempack/med_arm:.2f}x vs ARM64, 1,120 LU)")
+    print(f"  SciPy NL median   : {med_scipy_nl:.2f} ms ({med_scipy_nl/med_arm:.2f}x vs ARM64, 20 NL roots)")
 
 
 if __name__ == "__main__":
