@@ -1,0 +1,19 @@
+[project]
+name = "cge-silicon"
+version = "0.1.0"
+description = "GTAP-Style Multi-Region Multi-Sector Linearized CGE (Johansen, Euler & Gragg Richardson Extrapolation) in Raw ARM64 NEON Machine Code"
+readme = "README.md"
+license = { file = "LICENSE" }
+authors = [{ name = "Md Deluair Hossen", email = "deluair@users.noreply.github.com" }]
+requires-python = ">=3.9"
+dependencies = [
+    "numpy>=1.24",
+    "scipy>=1.10",
+    "matplotlib>=3.7",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7.0"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

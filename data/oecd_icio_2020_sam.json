@@ -1,0 +1,210 @@
+{
+  "model_disclosure": "GTAP-style open-source Multi-Region Multi-Sector CGE database calibrated directly to public OECD Inter-Country Input-Output (ICIO) Tables 2023 Edition (year 2020). NOT the proprietary GTAP database.",
+  "units": "USD trillions (2020 current basic prices)",
+  "dimensions": {
+    "R": 6,
+    "S": 6,
+    "F": 2,
+    "M_linear_vars": 126
+  },
+  "regions": [
+    "USA",
+    "CHN",
+    "EUR",
+    "IND",
+    "EAP",
+    "ROW"
+  ],
+  "region_names": {
+    "USA": "United States",
+    "CHN": "China",
+    "EUR": "European Union (EU-27)",
+    "IND": "India",
+    "EAP": "East Asia & Pacific (ex-China)",
+    "ROW": "Rest of World"
+  },
+  "sectors": [
+    "AGR",
+    "ENE",
+    "HMF",
+    "LMF",
+    "TRN",
+    "SRV"
+  ],
+  "sector_names": {
+    "AGR": "Agriculture, Forestry & Fishing",
+    "ENE": "Mining, Energy & Utilities",
+    "HMF": "Heavy & Carbon-Intensive Manufacturing",
+    "LMF": "Light & High-Tech Manufacturing",
+    "TRN": "Construction, Trade & Transport",
+    "SRV": "Financial, Digital & Public Services"
+  },
+  "elasticities": {
+    "sigma_va": {
+      "AGR": 0.25,
+      "ENE": 0.2,
+      "HMF": 1.26,
+      "LMF": 1.2,
+      "TRN": 1.4,
+      "SRV": 1.3
+    },
+    "sigma_a": {
+      "AGR": 2.5,
+      "ENE": 5.0,
+      "HMF": 3.3,
+      "LMF": 3.8,
+      "TRN": 1.9,
+      "SRV": 1.9
+    },
+    "source": "Standard GTAP-style CES/Armington substitution elasticities (Hertel 1997; GTAP public documentation)"
+  },
+  "balance_verification": {
+    "world_gross_output_usd_tn": 166.488552,
+    "world_gdp_va_usd_tn": 82.049604,
+    "world_final_demand_usd_tn": 82.049604,
+    "regional_gdp_usd_tn": {
+      "USA": 20.563315,
+      "CHN": 14.222608,
+      "EUR": 14.300121,
+      "IND": 2.576086,
+      "EAP": 11.804527,
+      "ROW": 18.582947
+    },
+    "regional_trade_deficit_B0_usd_tn": {
+      "USA": 0.633519,
+      "CHN": -0.408835,
+      "EUR": -0.471261,
+      "IND": 0.021967,
+      "EAP": -0.310799,
+      "ROW": 0.535409
+    },
+    "max_supply_err_usd_tn": 0.0,
+    "max_zero_profit_err_usd_tn": 1.7763568394002505e-15,
+    "max_armington_err_usd_tn": 0.0,
+    "global_current_account_err_usd_tn": 3.552713678800501e-15,
+    "max_sam_balance_err_usd_tn": 3.552713678800501e-15,
+    "raw_oecd_4dec_rounding_absorbed_usd_tn": 2.212511043708787e-06
+  },
+  "scenarios": [
+    {
+      "id": 0,
+      "group": "US_CHN_TARIFF",
+      "name": "US-CHN Reciprocal Tariff +5%",
+      "rate": 0.05
+    },
+    {
+      "id": 1,
+      "group": "US_CHN_TARIFF",
+      "name": "US-CHN Reciprocal Tariff +10%",
+      "rate": 0.1
+    },
+    {
+      "id": 2,
+      "group": "US_CHN_TARIFF",
+      "name": "US-CHN Reciprocal Tariff +15%",
+      "rate": 0.15
+    },
+    {
+      "id": 3,
+      "group": "US_CHN_TARIFF",
+      "name": "US-CHN Reciprocal Tariff +20%",
+      "rate": 0.2
+    },
+    {
+      "id": 4,
+      "group": "US_CHN_TARIFF",
+      "name": "US-CHN Reciprocal Tariff +25%",
+      "rate": 0.25
+    },
+    {
+      "id": 5,
+      "group": "US_CHN_TARIFF",
+      "name": "US-CHN Reciprocal Tariff +30%",
+      "rate": 0.3
+    },
+    {
+      "id": 6,
+      "group": "US_CHN_TARIFF",
+      "name": "US-CHN Reciprocal Tariff +35%",
+      "rate": 0.35
+    },
+    {
+      "id": 7,
+      "group": "US_CHN_TARIFF",
+      "name": "US-CHN Reciprocal Tariff +40%",
+      "rate": 0.4
+    },
+    {
+      "id": 8,
+      "group": "US_CHN_TARIFF",
+      "name": "US-CHN Reciprocal Tariff +45%",
+      "rate": 0.45
+    },
+    {
+      "id": 9,
+      "group": "US_CHN_TARIFF",
+      "name": "US-CHN Reciprocal Tariff +50%",
+      "rate": 0.5
+    },
+    {
+      "id": 10,
+      "group": "EUR_CBAM",
+      "name": "EU CBAM Border Levy +5%",
+      "rate": 0.05
+    },
+    {
+      "id": 11,
+      "group": "EUR_CBAM",
+      "name": "EU CBAM Border Levy +10%",
+      "rate": 0.1
+    },
+    {
+      "id": 12,
+      "group": "EUR_CBAM",
+      "name": "EU CBAM Border Levy +15%",
+      "rate": 0.15
+    },
+    {
+      "id": 13,
+      "group": "EUR_CBAM",
+      "name": "EU CBAM Border Levy +20%",
+      "rate": 0.2
+    },
+    {
+      "id": 14,
+      "group": "EUR_CBAM",
+      "name": "EU CBAM Border Levy +25%",
+      "rate": 0.25
+    },
+    {
+      "id": 15,
+      "group": "EUR_CBAM",
+      "name": "EU CBAM Border Levy +30%",
+      "rate": 0.3
+    },
+    {
+      "id": 16,
+      "group": "EUR_CBAM",
+      "name": "EU CBAM Border Levy +35%",
+      "rate": 0.35
+    },
+    {
+      "id": 17,
+      "group": "EUR_CBAM",
+      "name": "EU CBAM Border Levy +40%",
+      "rate": 0.4
+    },
+    {
+      "id": 18,
+      "group": "EUR_CBAM",
+      "name": "EU CBAM Border Levy +45%",
+      "rate": 0.45
+    },
+    {
+      "id": 19,
+      "group": "EUR_CBAM",
+      "name": "EU CBAM Border Levy +50%",
+      "rate": 0.5
+    }
+  ]
+}

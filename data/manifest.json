@@ -1,0 +1,64 @@
+{
+  "project": "cge-silicon",
+  "model_label": "GTAP-Style Open-Source Multi-Region Multi-Sector CGE Calibrated to Public OECD ICIO 2020 (NOT Proprietary GTAP Database)",
+  "primary_source": {
+    "name": "OECD Inter-Country Input-Output (ICIO) Tables, 2023 Edition (2016-2020 SML release, year 2020)",
+    "portal_url": "https://www.oecd.org/en/data/datasets/inter-country-input-output-tables.html",
+    "download_url": "https://stats.oecd.org/wbos/fileview2.aspx?IDFile=d1ab2315-298c-4e93-9a81-c6f2273139fe",
+    "archive_filename": "2016-2020_SML.zip",
+    "archive_sha256": "24ce85f04cc3bbd7a60db5f6cbb431efd14534b5ec964ee538f0c1ad08a7d135",
+    "source_member": "2020_SML.csv",
+    "source_member_sha256": "c08fc43938304a495bf35fa3c49dbe373b936762290162396828588efe284582",
+    "labor_share_calibration": "Penn World Table 10.01 & OECD STAN sectoral labor-share structure",
+    "elasticity_calibration": "Published GTAP-style CES value-added & Armington elasticities (Hertel 1997)"
+  },
+  "sam_balance": {
+    "world_gross_output_usd_tn": 166.488552,
+    "world_gdp_va_usd_tn": 82.049604,
+    "world_final_demand_usd_tn": 82.049604,
+    "regional_gdp_usd_tn": {
+      "USA": 20.563315,
+      "CHN": 14.222608,
+      "EUR": 14.300121,
+      "IND": 2.576086,
+      "EAP": 11.804527,
+      "ROW": 18.582947
+    },
+    "regional_trade_deficit_B0_usd_tn": {
+      "USA": 0.633519,
+      "CHN": -0.408835,
+      "EUR": -0.471261,
+      "IND": 0.021967,
+      "EAP": -0.310799,
+      "ROW": 0.535409
+    },
+    "max_supply_err_usd_tn": 0.0,
+    "max_zero_profit_err_usd_tn": 1.7763568394002505e-15,
+    "max_armington_err_usd_tn": 0.0,
+    "global_current_account_err_usd_tn": 3.552713678800501e-15,
+    "max_sam_balance_err_usd_tn": 3.552713678800501e-15,
+    "raw_oecd_4dec_rounding_absorbed_usd_tn": 2.212511043708787e-06
+  },
+  "files": {
+    "data/oecd_icio_2020_sam_bilateral.csv": {
+      "bytes": 8481,
+      "sha256": "cfed737c84b0fb15d48238a2fec5e2150dc99b8edbd231bad2ccc16006853e2d"
+    },
+    "data/oecd_icio_2020_sam_intermediate.csv": {
+      "bytes": 6528,
+      "sha256": "421696b8fe5cc9fc7c81f57b47f43e2ccf3508db3da8b26a995edece4b013b4b"
+    },
+    "data/oecd_icio_2020_sam_factors_fd.csv": {
+      "bytes": 2966,
+      "sha256": "3b5733e2811e5735516a87c51a308263439dcaac72c8cf81d107a486ce683153"
+    },
+    "data/oecd_icio_2020_sam.json": {
+      "bytes": 4737,
+      "sha256": "513d101b9fcd0225fe8147a361884b2b42d13119723eb59d5797d5917938eefa"
+    },
+    "data/cge_oecd_icio_2020.bin": {
+      "bytes": 40768,
+      "sha256": "62fe738f225843cc83dfb45b20e320eb4d0a264e86fc24c8b73bd8c9e7e50b84"
+    }
+  }
+}
