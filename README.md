@@ -10,24 +10,24 @@
 
 ---
 
-## Highlights & Verified Results (Apple M5)
+## Highlights & Verified Results (Apple M5 Max)
 
 ![cge-silicon benchmark](assets/cge_benchmark.png)
 
 - **Balanced Global SAM (OECD ICIO 2020):** 6 regions (`USA, CHN, EUR, IND, EAP, ROW`) × 6 sectors (`AGR, ENE, HMF, LMF, TRN, SRV`), World Gross Output **$166.4886T**, World Value Added (incl. intermediate `TLS`) **$82.0496T**, independently recomputed max row-minus-column SAM balance error **`3.553e-15` USD trillion** (`< 1e-12`).
 - **GEMPACK-Style Multi-Step Linearized Solver (`M = 126` core variables, `N = 414` extended log-state):** Runs **Johansen (1-step)**, **Euler (8-step)**, **Gragg (2-4-6, $O(h^6)$)**, and **Gragg (4-8-12-16, $O(h^8)$)** across **20 counterfactual tariff & border-levy scenarios** (+5% to +50%, **1,120** `126 × 126` Jacobian assemblies + LU solves per sweep).
-- **Parity Class A (dynamically computed across all engines):**
-  - Max `|ARM64 - Python Linearized|` across all 10,080 FP64 outputs: **`3.11e-15`**
-  - Max `|NEON-C - Python Linearized|` and `|Scalar-C - Python Linearized|`: **`2.66e-15`**
-  - Max `|ARM64 - NEON-C|` and `|ARM64 - Scalar-C|`: **`2.22e-15`**
+- **Parity Class A (dynamically computed across all engines, strict IEEE-754 — zero `-ffast-math`):**
+  - Max `|ARM64 - Python Linearized|` across all 10,080 FP64 outputs: **`3.11e-15`** (`max_rel = 7.14e-12`)
+  - Max `|Fair NEON-C - Python Linearized|` (`max_rel = 1.07e-11`) and `|Scalar-C - Python Linearized|`: **`2.66e-15`**
+  - Max `|ARM64 - Fair NEON-C|` (`max_rel = 8.60e-12`, `0.0` on all 80 numeraire entries) and `|ARM64 - Scalar-C|`: **`2.22e-15`**
   - Max `|ARM64 Gragg (4-8-12-16) - SciPy Nonlinear Root|` up to +50% shock: **`8.73e-12`** (`< 1e-11`)
   - Max dropped **Walras' Law closure residual** (USA labor market clearing): **`1.89e-12`**
 - **Hardware-Verified Pure ARM64 Transcendentals (10,000 points + boundaries/subnormals vs NumPy FP64 `libm`, zero `libm` calls):**
   - `_exp_d` (`[-50, 50]` + `{709.5, 709.78, -720.0}`): **`1.00 ULP`** max (`0.00 ULP` on boundary points)
   - `_exp_vec_2d` (4-wide interleaved 128-bit NEON `.2d` register-resident `exp`): **`1.00 ULP`** max (`0.00 ULP` on boundary points)
   - `_log_d` (`[1e-12, 1e12]` + subnormals `{1e-308, 1e-310, 1e-320, 5e-324}`): **`2.00 ULP`** max (`0.00 ULP` on subnormals)
-- **Matched Compute-Only Throughput (Apple M5, `10 × 3` interleaved native reps, `3` Python trials):**
-  - **`dist/cge_arm64` (`16.24 KiB` raw Mach-O, 1,120 LU solves):** **`46.16 ms`** (`433.3 scen/s`) — **`1.067×`** faster than Apple Clang 21 `-O3 -mcpu=native` NEON-C (`49.24 ms`; note C calls scalar `libm` `exp()`, effect unmeasured), **`1.068×`** faster than Scalar-C (`49.31 ms`), **`5.09×`** faster than matched vectorized NumPy GEMPACK (`234.86 ms`, identical 1,120 LU solves), and **`6.12×`** faster than `scipy.optimize.root` (`282.30 ms`, 20 single nonlinear roots).
+- **Matched Compute-Only Throughput (Apple M5 Max, `10 × 3` interleaved native reps, `3` Python trials):**
+  - **`dist/cge_arm64` (`16.24 KiB` raw Mach-O, 1,120 LU solves):** **`37.52 ms`** (`533.0 scen/s`) — **`0.993×`** vs fair matched Apple Clang 21 `-O3 -mcpu=native` NEON-C (`37.26 ms`, statistical tie with Fair NEON-C `0.7%` faster), **`1.036×`** vs portable Scalar-C (`38.88 ms`), **`5.58×`** faster than matched vectorized NumPy GEMPACK (`209.30 ms`, identical 1,120 LU solves), and **`5.82×`** faster than `scipy.optimize.root` (`218.32 ms`, 20 single nonlinear roots).
 
 ---
 
@@ -74,19 +74,21 @@ Accordingly, the `+0.022%` USA figure at +50% is strictly conditional on the `w_
 
 ## Verified Parity & Benchmark Tables
 
-### Compute-Only Performance (Apple M5, `Darwin 27.3.0`, Interleaved `10 × 3` Native / `3` Python Trials)
+### Compute-Only Performance (Apple M5 Max, `Darwin 27.3.0`, Interleaved `10 × 3` Native / `3` Python Trials)
 
-All native binaries share identical binary I/O, identical active-row sparse-multiplier LU pivoting, identical Richardson weight pre-computation **outside** the timer, and identical hardware `CNTVCT_EL0` compute-only timer boundaries (all `mmap`/`malloc`, input validation, static SAM calibration, and Richardson weights occur **outside** the timer). Both raw ARM64 and Clang binaries execute identical `mrs CNTFRQ_EL0` / `mrs CNTVCT_EL0` instructions; on Apple M5, XNU exposes `24 MHz` (`41.667 ns`) to SDK 14.0 Mach-O binaries (`dist/cge_arm64`) and `1,000 MHz` (`1.000 ns`) to SDK 27.3 Clang binaries (`build/cge_c*`), and each engine normalizes ticks by its own hardware `CNTFRQ_EL0`:
+All native binaries share identical binary I/O, identical active-row sparse-multiplier LU pivoting, identical 4-wide NEON Cody-Waite `exp()` (in both raw ARM64 and Fair NEON-C under strict IEEE-754 — **never `-ffast-math`**), identical Richardson weight pre-computation **outside** the timer, and identical hardware `CNTVCT_EL0` compute-only timer boundaries (all `mmap`/`malloc`, input validation, static SAM calibration, and Richardson weights occur **outside** the timer). Both raw ARM64 and Clang binaries execute identical `mrs CNTFRQ_EL0` / `mrs CNTVCT_EL0` instructions; on Apple M5 Max, XNU exposes `24 MHz` (`41.667 ns`) to SDK 14.0 Mach-O binaries (`dist/cge_arm64`) and `1,000 MHz` (`1.000 ns`) to SDK 27.3 Clang binaries (`build/cge_c*`), and each engine normalizes ticks by its own hardware `CNTFRQ_EL0`:
 
-| Engine | Binary / Toolchain & Workload | Median (ms / 20 scen) | Min / Max (ms) | Throughput (scen/s) | Speedup vs Engine | Max Error vs Python Lin. |
+| Engine | Binary / Toolchain & Workload | Median (ms / 20 scen) | Min / Max (ms) | Throughput (scen/s) | Fair-C / Engine vs ARM64 | Max Abs / Rel vs Python Lin. |
 |---|---|---:|---:|---:|---:|---:|
-| **ARM64 NEON (raw)** | `dist/cge_arm64` (`16,630 B` / `16.24 KiB`, `2,588` ops, `131` `.2d` ops, 1,120 LU) | **46.16** | 42.51 / 49.35 | **433.3** | `1.00×` (baseline) | `3.11e-15` |
-| **NEON-C (`-O3`)** | Apple clang 21 `-O3 -mcpu=native` + `<arm_neon.h>` + scalar `libm`, 1,120 LU | **49.24** | 44.96 / 55.05 | **406.2** | `1.067×` | `2.66e-15` |
-| **Scalar-C (`-O3`)** | Apple clang 21 `-O3 -mcpu=native` + scalar `libm`, 1,120 LU | **49.31** | 47.80 / 52.55 | **405.6** | `1.068×` | `2.66e-15` |
-| **Python NumPy** | Vectorized NumPy GEMPACK (matched 4-method, 1,120 LU, 3 trials) | **234.86** | 234.72 / 250.26 | **85.2** | `5.09×` | `0.00e+00` (ref) |
-| **Python SciPy NL\*** | `scipy.optimize.root(method="hybr", tol=1e-14)` (20 single NL roots\*, 3 trials) | **282.30** | 282.05 / 286.13 | **70.8** | `6.12×` | `8.73e-12` (vs Gragg4) |
+| **ARM64 NEON (raw)** | `dist/cge_arm64` (`16,630 B` / `16.24 KiB`, `2,588` ops, `131` `.2d` ops, 1,120 LU) | **37.52** | 36.25 / 38.06 | **533.0** | `1.000×` (baseline) | `3.11e-15` / `7.14e-12` |
+| **Fair NEON-C (`-O3`)** | Apple clang 21 `-O3 -mcpu=native` + `<arm_neon.h>` (`exp_vec_2d_neon`, `restrict` LU), 1,120 LU | **37.26** | 37.07 / 38.25 | **536.7** | **`0.993×`** (`0.7%` faster) | `2.66e-15` / `1.07e-11` |
+| **Scalar-C (`-O3`)** | Apple clang 21 `-O3 -mcpu=native` + scalar `libm`, 1,120 LU | **38.88** | 38.71 / 40.64 | **514.4** | `1.036×` | `2.66e-15` |
+| **Python NumPy** | Vectorized NumPy GEMPACK (matched 4-method, 1,120 LU, 3 trials) | **209.30** | 209.07 / 211.34 | **95.6** | `5.58×` | `0.00e+00` (ref) |
+| **Python SciPy NL\*** | `scipy.optimize.root(method="hybr", tol=1e-14)` (20 single NL roots\*, 3 trials) | **218.32** | 217.06 / 232.08 | **91.6** | `5.82×` | `8.73e-12` (vs Gragg4) |
 
-\*Note: Native engines and Python NumPy run the full 4-method linearized sweep (`1,120` LU solves per 20 scenarios), whereas Python SciPy solves 20 individual nonlinear root problems (1 root per scenario). Also note that C baselines call scalar `libm` `exp()` while `dist/cge_arm64` executes inline 4-wide NEON `_exp_vec_2d`; the isolated contribution of vectorized `exp()` vs scalar `libm` `exp()` is not separately profiled, so the `1.067×` / `1.068×` edge over Clang C should be read with that asymmetry in mind.
+\*Note: Native engines and Python NumPy run the full 4-method linearized sweep (`1,120` LU solves per 20 scenarios), whereas Python SciPy solves 20 individual nonlinear root problems (1 root per scenario). Direct ARM64 vs Fair NEON-C FP64 parity across all 10,080 outputs: **`max_abs = 2.22e-15`**, **`max_rel = 8.60e-12`** (`0.0` on all 80 numeraire entries; Parity Class A).
+
+> **Fair-C Parity Re-Audit & Root-Cause Note:** An earlier Apple M5 run reported `1.067×` (`46.16 ms` ARM64 vs `49.24 ms` NEON-C; `1.039×` on M5 Max prior to audit). Disassembly and profiling of the prior `baselines/c/cge_c_simd.c` uncovered two concrete C handicaps relative to `dist/cge_arm64`: (1) `705,600` scalar `libm` `exp()` calls per sweep (`~1.1 ms`) vs ARM64's inline 4-wide NEON `_exp_vec_2d`, and (2) missing `restrict` qualifiers, `&A[i, 0]` vs `&A[i, k+1]` active-row pointers, and forced inlining of `lu_solve_neon` into `assemble_and_solve`, which triggered 8 register spills per pivot, `c->act` stack reloads, and serialized `q16/q17` load-FMA-store chains (`~1.7 ms`). Removing both handicaps under strict IEEE-754 (`-O3 -mcpu=native`, zero `-ffast-math`, matched `1.00 ULP` `exp_vec_2d_neon`, `restrict` pointers, `noinline` `lu_solve_neon`) brings Fair NEON-C to **`37.26 ms` vs `37.52 ms` ARM64 (`0.993×`, statistical tie with LLVM `0.7%` faster)**.
 
 > **Mach-O `LC_LOAD_DYLIB` Qualification:** macOS ARM64 requires `LC_LOAD_DYLIB /usr/lib/libSystem.B.dylib` for `dyld` process launch on Darwin 27+. However, `nm -u dist/cge_arm64` exits `0` with **empty output** — `dist/cge_arm64` imports and invokes **zero** `libc`, `libm`, or `libSystem` symbols; every OS call executes direct `svc #0x80` XNU traps and every `exp`/`log` executes inline ARM64+NEON machine code.
 
@@ -153,8 +155,8 @@ PYTHONPATH=. python3 scripts/plot_benchmark.py
 
 ## Scope, Limitations & Where We Lose
 
-1. **C vs Raw ARM64 `exp()` Asymmetry:** On Apple M5, `dist/cge_arm64` (`46.16 ms`) runs ~`6.7%` faster than `build/cge_c_simd` (`49.24 ms`) and `build/cge_c` (`49.31 ms`). Because both C baselines call scalar `libm` `exp()` in `assemble_and_solve` whereas `dist/cge_arm64` uses an inline 4-wide NEON `_exp_vec_2d` kernel (and we have not isolated the `exp()` share via hardware profiling), the `1.07×` edge reflects the end-to-end kernel including vectorized `exp()`, not a pure compiler-vs-hand-assembly LU gap.
-2. **Dense Active-Row LU vs Sparse Direct Solvers at Large Scale:** At `M = 126`, the padded Jacobian occupies `126 × 128 × 8 = 126.0 KiB` (nearly filling Apple Silicon's `128 KiB` L1D cache, so the full solver working set is L1/L2-resident), and one complete Jacobian assembly + LU solve step takes `~41.2 µs` (`46.16 ms / 1,120`; isolated LU time is not separately measured). For full-scale GTAP 11 disaggregations (`141 regions × 65 sectors`, giving `3R + 3RS = 27,918` core variables under this implementation's formulation), dense `O(M^3)` LU is infeasible and sparse multifrontal solvers (SuiteSparse/UMFPACK, KLU, or GEMPACK's condensed Markowitz LU) win by orders of magnitude.
+1. **Fair-C Parity & Where LLVM Wins:** On Apple M5 Max, once `baselines/c/cge_c_simd.c` is given the same 4-wide NEON `exp_vec_2d_neon` kernel, `restrict` row pointers (`&A[i, k+1]`), and a non-spilling `lu_solve_neon` under strict IEEE-754 (`-O3 -mcpu=native`), Apple Clang 21 (`37.26 ms`) edges out raw hand-written ARM64 (`37.52 ms`, **`0.993×`**) by hoisting all 5 `ldp` pairs up front in the 4×4 LU inner loop across 10 independent NEON registers (`q18..q27`). Portable Scalar-C (`38.88 ms`, `1.036×`) trails by only `3.6%`.
+2. **Dense Active-Row LU vs Sparse Direct Solvers at Large Scale:** At `M = 126`, the padded Jacobian occupies `126 × 128 × 8 = 126.0 KiB` (nearly filling Apple Silicon's `128 KiB` L1D cache, so the full solver working set is L1/L2-resident), and one complete Jacobian assembly + LU solve step takes `~33.5 µs` (`37.52 ms / 1,120`; isolated LU share in Fair NEON-C is ~`88%`). For full-scale GTAP 11 disaggregations (`141 regions × 65 sectors`, giving `3R + 3RS = 27,918` core variables under this implementation's formulation), dense `O(M^3)` LU is infeasible and sparse multifrontal solvers (SuiteSparse/UMFPACK, KLU, or GEMPACK's condensed Markowitz LU) win by orders of magnitude.
 3. **Platform & Syscall Portability:** `dist/cge_arm64` targets macOS Apple Silicon (ARM64 Mach-O + XNU BSD syscall ABI `svc #0x80`). Linux AArch64 and x86_64 users can compile the portable Scalar-C baseline (`baselines/c/cge_c.c`, which guards `CNTVCT_EL0` with `#if defined(__aarch64__)` and falls back to `clock_gettime(CLOCK_MONOTONIC)`) or run the Python oracle (`baselines/python/cge_oracle.py`).
 4. **Economic Model & Policy Scope Limitations:**
    - **No CET supply transformation:** Sectoral output is perfectly transformable across domestic and export markets.
@@ -163,7 +165,7 @@ PYTHONPATH=. python3 scripts/plot_benchmark.py
    - **Numeraire-sensitive current-account closure:** Exogenous `B0` is fixed in `w_USA` units; regional %EV signs in US–CHN scenarios depend on the choice of numeraire (documented in the table above).
    - **No elasticity sensitivity sweep:** All 20 scenarios use one author-set vector of `(sigma_va, sigma_a)` informed by Hertel (1997); elasticity sensitivity is not evaluated here.
    - **Accounting & baseline simplifications:** Intermediate `TLS` is folded into `VA0`, final-demand product taxes are excluded from basic-price `C0`, and international transport margins, land/resource specific factors, non-homothetic CDE/LES demand, capital accumulation, and proprietary GTAP/MAcMap base-year tariff wedges are omitted (though the solver supports arbitrary `T0 != 1`, verified across all 3 native engines in `tests/test_parity.py`).
-5. **Timer Resolution & SDK Frequency Scaling:** `dist/cge_arm64` (`LC_BUILD_VERSION` macOS 14.0 SDK) reads `CNTVCT_EL0` at `24 MHz` (`41.667 ns`), while Clang SDK 27.3 binaries read `CNTVCT_EL0` at `1,000 MHz` (`1.000 ns`) on Apple M5; both are orders of magnitude finer than our `~46 ms` sweeps (`> 1.1M` ticks) but unsuitable for sub-100 ns micro-benchmarking without multi-rep loops.
+5. **Timer Resolution & SDK Frequency Scaling:** `dist/cge_arm64` (`LC_BUILD_VERSION` macOS 14.0 SDK) reads `CNTVCT_EL0` at `24 MHz` (`41.667 ns`), while Clang SDK 27.3 binaries read `CNTVCT_EL0` at `1,000 MHz` (`1.000 ns`) on Apple M5 Max; both are orders of magnitude finer than our `~37.5 ms` sweeps (`> 900k` ticks) but unsuitable for sub-100 ns micro-benchmarking without multi-rep loops.
 
 ---
 
@@ -181,12 +183,12 @@ PYTHONPATH=. python3 scripts/plot_benchmark.py
 
 ## Pure ARM64+NEON vs. Rust / C (LLVM): Does It Make Sense Here?
 
-> **Empirical Verdict (cge-silicon):** **No for general production (`1.07×`, statistical tie vs matched NEON-C / LLVM) — Rust / C with explicit NEON intrinsics is the pragmatic choice.** Tight register-pinned small-system LU gives a modest +6.7% edge over matched NEON-C in 16.2 KiB, while C/Rust already captures >93% of the speedup vs Python. Virtually all of the speedup over scalar C (`1.07×`) and high-level runtimes comes from algorithmic design and 128-bit NEON vectorization — both equally achievable in Rust (`std::arch::aarch64`) or C (`<arm_neon.h>`) with cross-platform portability and compile-time safety. Raw ARM64+NEON's distinct value here is the `16,630 B` zero-libc Mach-O footprint and direct instruction-level auditability.
+> **Empirical Verdict (cge-silicon):** **No for general production (`0.993×`, statistical tie — Fair NEON-C / LLVM is 0.7% faster) — Rust / C with explicit NEON intrinsics is the clear pragmatic choice.** Once the C baseline matches the 4-wide NEON `exp()` kernel, `restrict` row pointers, and non-spilling LU structure under strict IEEE-754 (`-O3 -mcpu=native`), Apple Clang 21 slightly beats raw hand-written ARM64 (`37.26 ms` vs `37.52 ms`), while portable Scalar-C already comes within `3.6%` (`38.88 ms`). Virtually 100% of the `5.6×–5.8×` speedup over Python comes from leaving interpreted runtimes, sparse-multiplier LU pivoting, and 128-bit NEON vectorization — all equally achievable in Rust (`std::arch::aarch64`) or C (`<arm_neon.h>`) with cross-platform portability and compile-time safety. Raw ARM64+NEON's distinct value here is the `16,630 B` zero-libc/zero-libm Mach-O footprint and direct instruction-level auditability.
 
-| Comparison Dimension | Raw ARM64+NEON (this binary) | Matched NEON-C / LLVM (`-O3 -mcpu=native`) | Scalar-C (`-O3` no-vec) | High-Level Baseline |
+| Comparison Dimension | Raw ARM64+NEON (this binary) | Fair Matched NEON-C / LLVM (`-O3 -mcpu=native`) | Scalar-C (`-O3 -mcpu=native`) | High-Level Baseline |
 | :--- | :--- | :--- | :--- | :--- |
-| **Primary Workload** (`GTAP-style CGE 20-scenario 4-method Gragg (1,120 LU)`) | **`46.16 ms`** (`1.00×`) | `49.24 ms` (**`1.07×`**) | `49.31 ms` (`1.07×`) | 234.86 ms (`5.1×` vs Python NumPy (6.1× SciPy NL)) |
-| **Binary Footprint & Imports** | **`16,630 B`**, `236` NEON/Q ops, **`0` libc/libm imports** | `50,904 B` (`clang`/LLVM; same backend as `rustc`) | ~`34–51 KiB` (`libm`) | Runtime + packages (`100+ MiB`) |
+| **Primary Workload** (`GTAP-style CGE 20-scenario 4-method Gragg (1,120 LU)`, Apple M5 Max) | **`37.52 ms`** (`1.000×`) | **`37.26 ms`** (**`0.993×`**, LLVM `0.7%` faster) | `38.88 ms` (`1.036×`) | 209.30 ms (`5.58×` vs Python NumPy; `5.82×` vs 218.32 ms SciPy NL) |
+| **Binary Footprint & Imports** | **`16,630 B`**, `236` NEON/Q ops, **`0` libc/libm imports** | `51,016 B` (`clang`/LLVM; same backend as `rustc`) | `50,872 B` (`libm`) | Runtime + packages (`100+ MiB`) |
 | **Portability, Safety & Multi-Core** | macOS Apple Silicon only; manual ABI/register/bounds audit; single-core | Cross-platform (`arm64`/`x86_64`), memory-safe in Rust, trivial `rayon`/`pthread` | Cross-platform; compiler-checked | Cross-platform; rapid prototyping |
 
 *Cross-suite context (66 dual-audited Apple Silicon repos, `n = 62` algorithm-matched NEON-C baselines):* median raw ARM64+NEON vs. matched LLVM NEON-C is **`1.005×`** (IQR `[0.925×, 1.113×]`, geomean `1.025×`; `9` clear wins `>= 1.20×`, `10` modest wins `1.10×–1.19×`, `23` ties `0.95×–1.09×`, `20` LLVM wins `< 0.95×`). Across the program, **85%–95% of the speedup over Python/Stata/SciPy comes from leaving interpreted runtimes, redesigning algorithms, and writing explicit 128-bit NEON vectorization** — all of which Rust or C captures with full portability; pure raw ARM64 machine code pays off selectively in tight register-pressure, bitmask, or branchless sequential microkernels.

@@ -273,6 +273,15 @@ def main() -> None:
     max_arm_vs_simd = float(np.max(np.abs(arr_arm - arr_simd)))
     max_arm_vs_c = float(np.max(np.abs(arr_arm - arr_c)))
 
+    def max_rel_nonzero(a: np.ndarray, ref: np.ndarray) -> float:
+        nz = ref != 0.0
+        assert float(np.max(np.abs(a[~nz] - ref[~nz]))) == 0.0
+        return float(np.max(np.abs(a[nz] - ref[nz]) / np.abs(ref[nz])))
+
+    max_rel_arm_vs_simd = max_rel_nonzero(arr_arm, arr_simd)
+    max_rel_arm_vs_py = max_rel_nonzero(arr_arm, py_arr)
+    max_rel_simd_vs_py = max_rel_nonzero(arr_simd, py_arr)
+
     per_scen = []
     max_err_joh_nl = 0.0
     max_err_eul_nl = 0.0
@@ -363,7 +372,7 @@ def main() -> None:
             "cntfrq_note": (
                 "Both raw ARM64 and C execute identical mrs CNTFRQ_EL0/CNTVCT_EL0 instructions; "
                 "XNU exposes 24 MHz to SDK 14.0 Mach-O binaries (dist/cge_arm64) and 1 GHz to "
-                "current-SDK Clang binaries on Apple M5; each engine normalizes ticks by its own CNTFRQ_EL0."
+                f"current-SDK Clang binaries on {cpu_brand}; each engine normalizes ticks by its own CNTFRQ_EL0."
             ),
         },
         "binary": {
@@ -394,7 +403,10 @@ def main() -> None:
             "max_abs_neon_c_vs_python_linearized": max_simd_vs_py,
             "max_abs_scalar_c_vs_python_linearized": max_c_vs_py,
             "max_abs_arm64_vs_neon_c": max_arm_vs_simd,
+            "max_rel_arm64_vs_neon_c": max_rel_arm_vs_simd,
             "max_abs_arm64_vs_scalar_c": max_arm_vs_c,
+            "max_rel_arm64_vs_python_linearized": max_rel_arm_vs_py,
+            "max_rel_neon_c_vs_python_linearized": max_rel_simd_vs_py,
             "max_abs_johansen_vs_scipy_nl": max_err_joh_nl,
             "max_abs_euler8_vs_scipy_nl": max_err_eul_nl,
             "max_abs_gragg246_vs_scipy_nl": max_err_g3_nl,
@@ -462,7 +474,10 @@ def main() -> None:
     )
     print(f"  Parity Class      : {parity_class}")
     print(f"  |ARM64 - Py|      : {max_arm_vs_py:.3e} | |NEON-C - Py|: {max_simd_vs_py:.3e} | |Scalar-C - Py|: {max_c_vs_py:.3e}")
-    print(f"  |ARM64 - NEON-C|  : {max_arm_vs_simd:.3e} | |ARM64 - Scalar-C|: {max_arm_vs_c:.3e}")
+    print(
+        f"  |ARM64 - NEON-C|  : abs={max_arm_vs_simd:.3e} rel={max_rel_arm_vs_simd:.3e} "
+        f"| |ARM64 - Scalar-C|: {max_arm_vs_c:.3e}"
+    )
     print(f"  |Gragg4 - SciPy|  : {max_err_g4_nl:.3e} | Walras={max_walras_arm:.3e}")
     print(f"  ARM64 NEON median : {med_arm:.2f} ms ({n_scen/(med_arm/1000):.1f} scen/s)")
     print(f"  NEON-C median     : {med_simd:.2f} ms ({med_simd/med_arm:.3f}x vs ARM64)")

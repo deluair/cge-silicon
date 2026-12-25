@@ -85,16 +85,26 @@ assert res["parity"]["max_abs_arm64_vs_python_linearized"] < 1e-12
 assert res["parity"]["max_abs_neon_c_vs_python_linearized"] < 1e-12
 assert res["parity"]["max_abs_scalar_c_vs_python_linearized"] < 1e-12
 assert res["parity"]["max_abs_arm64_vs_neon_c"] < 1e-12
+assert res["parity"]["max_rel_arm64_vs_neon_c"] < 1e-10
 assert res["parity"]["max_abs_arm64_vs_scalar_c"] < 1e-12
 assert res["parity"]["max_abs_gragg4_vs_scipy_nl"] < 1e-11
 assert res["parity"]["max_walras_residual_arm64"] < 1e-11
 assert "numeraire_sensitivity" in res and "us_chn_50" in res["numeraire_sensitivity"]
+t = res["timings_ms_per_20scen_sweep"]
+arm_ms = t["arm64_neon"]["median_ms"]
+fair_ms = t["neon_c"]["median_ms"]
+ratio = fair_ms / arm_ms
 png = pathlib.Path("assets/cge_benchmark.png")
 assert png.exists() and png.stat().st_size > 20000
 assert png.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
 hdr = pathlib.Path("assets/header.jpg")
 assert hdr.exists() and hdr.stat().st_size > 10000
-print(f"Gate 5 PASS: parity_class={pc}, PNG={png.stat().st_size:,} B, header={hdr.stat().st_size:,} B")
+print(
+    f"Gate 5 PASS: parity_class={pc}, ARM64={arm_ms:.2f} ms vs Fair NEON-C={fair_ms:.2f} ms "
+    f"(ratio={ratio:.3f}x, max_abs={res['parity']['max_abs_arm64_vs_neon_c']:.2e}, "
+    f"max_rel={res['parity']['max_rel_arm64_vs_neon_c']:.2e}), "
+    f"PNG={png.stat().st_size:,} B, header={hdr.stat().st_size:,} B"
+)
 PY
 
 echo "=== Gate 6: Zero-Workflow & Cost Guard Check ==="

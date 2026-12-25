@@ -1,10 +1,10 @@
 {
   "hardware": {
-    "cpu": "Apple M5",
+    "cpu": "Apple M5 Max",
     "arch": "arm64",
     "os": "Darwin 27.3.0",
     "macos_version": "27.3.1",
-    "clang": "Apple clang version 21.0.0 (clang-2100.5.3.3)",
+    "clang": "Apple clang version 21.0.0 (clang-2100.3.34.2)",
     "cntfrq_hz": 24000000,
     "cntvct_resolution_ns": 41.667,
     "cntfrq_hz_arm64": 24000000,
@@ -13,7 +13,7 @@
     "cntvct_resolution_ns_neon_c": 1.0,
     "cntfrq_hz_scalar_c": 1000000000,
     "cntvct_resolution_ns_scalar_c": 1.0,
-    "cntfrq_note": "Both raw ARM64 and C execute identical mrs CNTFRQ_EL0/CNTVCT_EL0 instructions; XNU exposes 24 MHz to SDK 14.0 Mach-O binaries (dist/cge_arm64) and 1 GHz to current-SDK Clang binaries on Apple M5; each engine normalizes ticks by its own CNTFRQ_EL0."
+    "cntfrq_note": "Both raw ARM64 and C execute identical mrs CNTFRQ_EL0/CNTVCT_EL0 instructions; XNU exposes 24 MHz to SDK 14.0 Mach-O binaries (dist/cge_arm64) and 1 GHz to current-SDK Clang binaries on Apple M5 Max; each engine normalizes ticks by its own CNTFRQ_EL0."
   },
   "binary": {
     "path": "dist/cge_arm64",
@@ -59,7 +59,10 @@
     "max_abs_neon_c_vs_python_linearized": 2.6645352591003757e-15,
     "max_abs_scalar_c_vs_python_linearized": 2.6645352591003757e-15,
     "max_abs_arm64_vs_neon_c": 2.220446049250313e-15,
+    "max_rel_arm64_vs_neon_c": 8.599132867448569e-12,
     "max_abs_arm64_vs_scalar_c": 2.220446049250313e-15,
+    "max_rel_arm64_vs_python_linearized": 7.1403590215014714e-12,
+    "max_rel_neon_c_vs_python_linearized": 1.0736194328552604e-11,
     "max_abs_johansen_vs_scipy_nl": 0.0771301291471509,
     "max_abs_euler8_vs_scipy_nl": 0.011152949102874565,
     "max_abs_gragg246_vs_scipy_nl": 1.323268367103836e-07,
@@ -482,87 +485,87 @@
   },
   "timings_ms_per_20scen_sweep": {
     "arm64_neon": {
-      "median_ms": 46.1582,
-      "min_ms": 42.5137,
-      "max_ms": 49.3494,
-      "scenarios_per_sec": 433.29,
+      "median_ms": 37.5248,
+      "min_ms": 36.2522,
+      "max_ms": 38.0639,
+      "scenarios_per_sec": 532.98,
       "trials_ms": [
-        45.7629,
-        49.3494,
-        48.2702,
-        42.5137,
-        46.0511,
-        45.6055,
-        47.0236,
-        45.7261,
-        46.2654,
-        47.2211
+        37.4416,
+        37.4547,
+        38.0639,
+        37.6339,
+        36.7815,
+        37.7302,
+        37.6025,
+        37.5436,
+        36.2522,
+        37.506
       ]
     },
     "neon_c": {
-      "median_ms": 49.2364,
-      "min_ms": 44.9576,
-      "max_ms": 55.0533,
-      "scenarios_per_sec": 406.2,
+      "median_ms": 37.263,
+      "min_ms": 37.0745,
+      "max_ms": 38.245,
+      "scenarios_per_sec": 536.73,
       "trials_ms": [
-        47.9011,
-        55.0533,
-        44.9576,
-        48.8187,
-        50.9127,
-        49.2143,
-        48.7383,
-        49.2585,
-        49.6007,
-        50.0976
+        37.0745,
+        37.3682,
+        38.245,
+        37.7923,
+        37.0799,
+        37.141,
+        37.1579,
+        37.137,
+        37.85,
+        38.1922
       ]
     },
     "scalar_c": {
-      "median_ms": 49.3129,
-      "min_ms": 47.8029,
-      "max_ms": 52.5512,
-      "scenarios_per_sec": 405.57,
+      "median_ms": 38.8769,
+      "min_ms": 38.7062,
+      "max_ms": 40.6363,
+      "scenarios_per_sec": 514.44,
       "trials_ms": [
-        49.5805,
-        52.5512,
-        49.6853,
-        51.8663,
-        49.4166,
-        48.9782,
-        47.8029,
-        48.1417,
-        48.8871,
-        49.2092
+        38.7243,
+        39.6164,
+        40.023,
+        38.9388,
+        38.8232,
+        38.9048,
+        38.7062,
+        38.811,
+        38.8489,
+        40.6363
       ]
     },
     "python_scipy_nonlinear": {
-      "median_ms": 282.3031,
-      "min_ms": 282.0539,
-      "max_ms": 286.1285,
-      "scenarios_per_sec": 70.85,
+      "median_ms": 218.3248,
+      "min_ms": 217.0632,
+      "max_ms": 232.0788,
+      "scenarios_per_sec": 91.61,
       "trials_ms": [
-        282.3031,
-        282.0539,
-        286.1285
+        232.0788,
+        218.3248,
+        217.0632
       ]
     },
     "python_numpy_gempack": {
-      "median_ms": 234.8637,
-      "min_ms": 234.7226,
-      "max_ms": 250.2626,
-      "scenarios_per_sec": 85.16,
+      "median_ms": 209.2971,
+      "min_ms": 209.0748,
+      "max_ms": 211.3384,
+      "scenarios_per_sec": 95.56,
       "trials_ms": [
-        250.2626,
-        234.7226,
-        234.8637
+        211.3384,
+        209.2971,
+        209.0748
       ]
     }
   },
   "speedups_arm64_vs": {
-    "neon_c": 1.067,
-    "scalar_c": 1.068,
-    "python_scipy_nonlinear": 6.12,
-    "python_numpy_gempack": 5.09
+    "neon_c": 0.993,
+    "scalar_c": 1.036,
+    "python_scipy_nonlinear": 5.82,
+    "python_numpy_gempack": 5.58
   },
   "scenarios": [
     {
